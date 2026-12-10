@@ -20,6 +20,17 @@ export function pause(tl) {
 }
 
 /**
+ * Background loop of a slide (a graph that floats while the audience settles in): it plays on
+ * its own whenever the slide is on screen, outside the steps, so coming back to the slide
+ * starts it again. Thumbnails and the overview keep it at its start, and captures follow the
+ * timeline's time, so they stay exact.
+ */
+export function ambient(root, timeline) {
+  root.ambient = timeline.pause(0);
+  return timeline;
+}
+
+/**
  * Attaches a context shown in the footer to a slide (current part, etc.).
  * Without context the area stays empty: useful before the outline is announced.
  */
@@ -112,12 +123,15 @@ export async function startDeck(allSlides, { footer } = {}) {
       const old = state.current;
       stage.querySelectorAll(".slide.leaving").forEach((el) => el.remove());
       old?.tl.kill();
+      old?.el.ambient?.kill();
       if (old && animate) {
         old.el.classList.add("leaving");
         gsap.to(old.el, { opacity: 0, duration: FADE, ease: "power2.in", onComplete: () => old.el.remove() });
       } else old?.el.remove();
       changed = Boolean(old);
       state.current = mount(index);
+      // Home page thumbnails stay still.
+      if (!thumbnail()) state.current.el.ambient?.play(0);
       state.index = index;
     }
     const { tl, stops } = state.current;
@@ -212,17 +226,23 @@ export async function startDeck(allSlides, { footer } = {}) {
   });
   fit();
   if (!fromHash()) show(0, 0, true);
+  // Home page thumbnail: a still copy for the next visits (deck/thumb.js).
+  if (thumbnail()) import("./thumb.js").then((thumb) => thumb.sendThumbnail(stage));
   liveReload();
   if (tourPending()) import("./tour-deck.js").then((tour) => tour.startDeckTour());
 
   window.deck = {
     goto: (slide, step = 1) => show(slide - 1, step - 1, false),
-    /** Freezes the step's animation at a fraction of its duration (0 = start, 1 = end). */
-    frame: (slide, step, fraction) => {
+    /**
+     * Freezes the step's animation at a fraction of its duration (0 = start, 1 = end). The
+     * ambient loop follows the timeline's time, plus `later` seconds (one more cycle, GIF).
+     */
+    frame: (slide, step, fraction, later = 0) => {
       show(slide - 1, step - 1, false);
-      const { tl, stops } = state.current;
+      const { tl, stops, el } = state.current;
       const from = step === 1 ? 0 : stops[step - 2];
       tl.seek(from + (stops[step - 1] - from) * fraction);
+      el.ambient?.pause(tl.time() + later);
     },
     /** Edit-mode feedback (`e` key): see tools/review.py. */
     review: review.api,
@@ -237,6 +257,8 @@ export async function startDeck(allSlides, { footer } = {}) {
         .getChildren(false, false, true)
         .filter((child) => child.repeat() !== 0)
         .map((child) => ({ start: child.startTime(), cycle: child.duration(), end: child.endTime() })),
+      /** Cycle of the ambient loop, in seconds (0 without one): the GIF export plays one. */
+      ambient: state.current.el.ambient?.duration() ?? 0,
       slides: slides.length,
     }),
   };

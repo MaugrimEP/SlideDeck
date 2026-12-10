@@ -1,6 +1,7 @@
 /**
  * Home page of tools/serve.py: every presentation, with search, tags, stars, archives
- * and talk details. Thumbnails are the presentations themselves (iframe `?thumb`).
+ * and talk details. Thumbnails are the presentations themselves (iframe `?thumb`), or the
+ * still copy one of them left last time, while it is up to date (deck/thumb.js).
  */
 import { createHomeBib } from "./home-bib.js";
 import { addStrings, lang, t, translatePage } from "./i18n.js";
@@ -330,6 +331,9 @@ function render() {
         : t("home.empty");
 }
 
+/** Thumbnail address: the still copy if it is up to date, the presentation itself otherwise. */
+const thumbUrl = (item) => (item.snapshot ? `/${item.path}/__thumb` : `/${item.path}/?thumb&v=${item.modified}#/1/99`);
+
 /** One card per presentation, created once: its thumbnail (iframe) is never reloaded. */
 function cardFor(item) {
   if (cards.has(item.path)) return cards.get(item.path);
@@ -338,7 +342,7 @@ function cardFor(item) {
   card.dataset.path = item.path;
   card.innerHTML = `
     <a class="hm-thumb" href="/${item.path}/" tabindex="-1">
-      <iframe src="/${item.path}/?thumb#/1/99" loading="lazy" tabindex="-1" title="${t("home.preview")}"></iframe>
+      <iframe src="${thumbUrl(item)}" loading="lazy" tabindex="-1" title="${t("home.preview")}"></iframe>
     </a>
     <div class="hm-info">
       <div class="hm-head">
@@ -359,7 +363,7 @@ function cardFor(item) {
 function fill(card, item) {
   // The thumbnail is reloaded only if the presentation changed since.
   if (card.dataset.modified && Number(card.dataset.modified) !== item.modified) {
-    card.querySelector("iframe").src = `/${item.path}/?thumb&v=${item.modified}#/1/99`;
+    card.querySelector("iframe").src = thumbUrl(item);
   }
   card.dataset.modified = item.modified;
   card.classList.toggle("archived", item.archived);

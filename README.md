@@ -119,7 +119,6 @@ repository means running `--install` again.
 Every presentation of `presentations/` and `examples/` with a live thumbnail. Search (`/`), sort, grid or list
 view, **stars**, **tags**, **archive**, **duplicate**, **delete** (after confirmation) and **Edit details…** for the title,
 description, date and venue of the talk. The **Upcoming** view lists dated talks, closest first.
-Library details are saved in `<presentation>/meta.json`, next to the slides.
 
 On the first visit, a welcome window explains what SlideDeck is, how to use it and what it
 can do, then offers a **guided tour** of the home page that continues inside a presentation.

@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PRESENTATIONS = ROOT / "presentations"
 EXAMPLES = ROOT / "examples"
 META = "meta.json"
+# Still copies of the home page thumbnails (deck/thumb.js), out of the presentations.
+THUMBS = ROOT / ".cache" / "thumbs"
+THUMB_LIMIT = 8_000_000
 SKIPPED = {".inspection", "export", "feedback.json", "notes.json", "__pycache__"}
 NAME = re.compile(r"^[a-z0-9][a-z0-9_]*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -97,7 +100,61 @@ def entries() -> list[dict[str, Any]]:
                 "venue": meta.get("venue", ""),
             }
         )
+    engine = engine_version()
+    for entry in out:
+        entry["snapshot"] = snapshot_current(entry, engine)
     return out
+
+
+# ---------- thumbnail copies ----------
+
+
+def engine_version() -> float:
+    """Last change of the engine (deck/) or of the shared bibliography: copies made before
+    are out of date."""
+    files = [*(ROOT / "deck").rglob("*"), PRESENTATIONS / "references.bib"]
+    return max((f.stat().st_mtime for f in files if f.is_file()), default=0.0)
+
+
+def thumb_files(path: str) -> tuple[Path, Path]:
+    """Copy and its version file, for a presentation path (presentations/2026/demo)."""
+    name = path.replace("/", "__")
+    return THUMBS / f"{name}.html", THUMBS / f"{name}.json"
+
+
+def snapshot_current(entry: dict[str, Any], engine: float) -> bool:
+    """Whether the presentation's copy is up to date (otherwise the thumbnail is live)."""
+    page, version = thumb_files(entry["path"])
+    try:
+        info = json.loads(version.read_text())
+    except (OSError, ValueError):
+        return False
+    return (
+        page.is_file()
+        and info.get("modified") == entry["modified"]
+        and info.get("engine") == engine
+    )
+
+
+def save_snapshot(folder: Path, data: dict[str, Any]) -> bool:
+    """Stores the copy a live thumbnail sent, for the version it was loaded at."""
+    text = data.get("html")
+    try:
+        version = float(data.get("version", ""))
+    except ValueError:
+        return False
+    if not isinstance(text, str) or len(text) > THUMB_LIMIT:
+        return False
+    page, info = thumb_files(folder.relative_to(ROOT).as_posix())
+    THUMBS.mkdir(parents=True, exist_ok=True)
+    page.write_text(text)
+    info.write_text(json.dumps({"modified": version, "engine": engine_version()}))
+    return True
+
+
+def snapshot_page(folder: Path) -> bytes | None:
+    page, _ = thumb_files(folder.relative_to(ROOT).as_posix())
+    return page.read_bytes() if page.is_file() else None
 
 
 def update(data: dict[str, Any]) -> dict[str, Any]:

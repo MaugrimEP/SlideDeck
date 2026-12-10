@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 .ruff_cache/
 .inspection/
+.cache/
 node_modules/
 .DS_Store
 feedback.json

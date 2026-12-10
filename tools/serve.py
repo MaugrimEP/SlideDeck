@@ -274,10 +274,24 @@ class DeckHandler(SimpleHTTPRequestHandler):
             send_feedback(self, target)
         elif send_bib(self, self.path):
             pass
+        elif (project := project_folder(self.path, "__thumb")) is not None:
+            self.thumb_get(project)
         elif "/__export/" in self.path:
             self.export_get()
         else:
             super().do_GET()
+
+    def thumb_get(self, project: Path) -> None:
+        """Still copy of a presentation's thumbnail (home page), stored by library.py."""
+        body = library.snapshot_page(project)
+        if body is None:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def template_get(self, rest: str) -> None:
         """Template preview of the home page: /__template/<theme>/<file>, placeholders filled."""
@@ -391,6 +405,15 @@ class DeckHandler(SimpleHTTPRequestHandler):
             return
         if (project := project_folder(self.path, "__bib")) is not None:
             self.bib_post(project)
+            return
+        if (project := project_folder(self.path, "__thumb")) is not None:
+            try:
+                data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            except ValueError:
+                data = {}
+            self.send_response(204 if library.save_snapshot(project, data) else 400)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
         if (project := project_folder(self.path, "__export/gif")) is not None:
             if gif_python() is None:

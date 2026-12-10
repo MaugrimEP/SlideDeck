@@ -71,6 +71,8 @@ def record(
 ) -> list[tuple[Image.Image, int]]:
     """Frames (and durations in ms) of a slide: each step played, then held.
 
+    A slide with an ambient loop ends with one cycle of it instead of the last hold.
+
     `report` receives the progress within the slide, between 0 and 1, as frames are taken.
     """
     page.evaluate(f"deck.goto({slide}, 1)")
@@ -88,10 +90,15 @@ def record(
             frames.append((shoot(page), delay))
             if k % 5 == 0 or k == count:
                 report((step - 1 + k / count) / len(stops))
-        if not looping:
+        if not looping and not (info.get("ambient") and step == len(stops)):
             image, previous = frames[-1]
             frames[-1] = (image, previous + round(hold * 1000))
         start = end
+    if cycle := info.get("ambient"):
+        count = max(1, math.ceil(cycle * fps))
+        for k in range(1, count + 1):
+            page.evaluate(f"deck.frame({slide}, {len(stops)}, 1, {cycle * k / count})")
+            frames.append((shoot(page), delay))
     return frames
 
 

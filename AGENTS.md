@@ -89,6 +89,9 @@ export default function maSlide(root) {      // root : <section> vide, scène 19
 - Pas de `tl.set()` ni de tween de durée nulle placé exactement sur un arrêt : il est rendu
   à l'arrêt précédent. Utiliser un `fromTo` court avec `immediateRender: false`.
 - Un élément cloné hérite de l'état `from` de l'original : le réinitialiser avec `gsap.set`.
+- Une boucle d'ambiance (graphe qui flotte pendant l'attente) ne fait pas partie des étapes.
+  Elle passe par `ambient(root, gsap.timeline({ repeat: -1 }))`, joue seule tant que la slide
+  est affichée et reste figée à son début dans les aperçus et les captures.
 
 ### Citations
 
