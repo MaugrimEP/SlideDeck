@@ -1,5 +1,5 @@
 /**
- * Interface settings (shortcuts, pen, backdrop, language), shared by deck.js, pen.js,
+ * Interface settings (shortcuts, pen, laser, backdrop, language), shared by deck.js, pen.js,
  * options.js and the home page. They live in the browser (localStorage), not in the slides.
  */
 const STORAGE_KEY = "deck-settings";
@@ -39,9 +39,14 @@ export const BACKDROPS = {
 
 export const PEN_PALETTE = ["#1b2a4a", "#4a78d0", "#2f9e7f", "#d1605a", "#e39a2d", "#8a5cc7", "#f2c94c", "#ffffff"];
 
+/** Laser colours offered in the options, the first one being the default. */
+export const LASER_PALETTE = ["#ff3b30", "#ff9f0a", "#34c759", "#0a84ff", "#bf5af2", "#ff2d92"];
+
 const DEFAULTS = {
   shortcuts: structuredClone(ACTIONS),
   pen: { color: PEN_PALETTE[3], size: 6, eraser: 48, palette: PEN_PALETTE },
+  // Trail left by the laser while the button is held: width in stage px, durations in seconds.
+  laser: { color: LASER_PALETTE[0], width: 7, hold: 0.7, fade: 1.3, tail: 5 },
   backdrop: "slide",
   lang: "en",
   ui: "system",
@@ -59,6 +64,7 @@ const stored = read();
 export const settings = {
   shortcuts: { ...DEFAULTS.shortcuts, ...stored.shortcuts },
   pen: { ...DEFAULTS.pen, ...stored.pen },
+  laser: { ...DEFAULTS.laser, ...stored.laser },
   backdrop: stored.backdrop in BACKDROPS ? stored.backdrop : DEFAULTS.backdrop,
   lang: stored.lang ?? DEFAULTS.lang,
   ui: UI_THEMES.includes(stored.ui) ? stored.ui : DEFAULTS.ui,
@@ -101,6 +107,11 @@ export function resetShortcuts() {
 
 export function resetPen() {
   settings.pen = structuredClone(DEFAULTS.pen);
+  saveSettings();
+}
+
+export function resetLaser() {
+  settings.laser = structuredClone(DEFAULTS.laser);
   saveSettings();
 }
 

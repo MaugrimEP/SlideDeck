@@ -48,7 +48,7 @@ export function createPresenter({ slides, numbers, names, notes, footer, apply, 
         event.source.postMessage({ deck: "pen", op: "sync", drawings: pen.snapshot(), reply: true }, "*");
       }
     } else if (data.deck === "goto" || data.deck === "state") apply.to(data.index, data.step, data.animate);
-    else if (data.deck === "laser") onLaser(data.x, data.y, data.visible);
+    else if (data.deck === "laser") onLaser(data.x, data.y, data.visible, data.trail, data.look);
     else if (data.deck === "pen") pen.remote(data);
     else if (data.deck === "hidden") {
       notes.setHiddenKeys(data.keys);
@@ -99,7 +99,7 @@ export function createPresenter({ slides, numbers, names, notes, footer, apply, 
     },
     /** Updates the interface without notifying the other window (received navigation). */
     refresh: (index, step, count) => view?.update(index, step, count),
-    laser: (x, y, visible) => post({ deck: "laser", x, y, visible }),
+    laser: (x, y, visible, trail, look) => post({ deck: "laser", x, y, visible, trail, look }),
     /** Hidden slides changed in the overview: the other window skips them too. */
     hidden(keys) {
       post({ deck: "hidden", keys });

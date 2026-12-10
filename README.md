@@ -177,7 +177,9 @@ Made for remote teaching, with nothing on screen but your strokes:
 - with the presenter view open, strokes drawn in either window appear in the other one
 
 `l` turns the cursor into a glowing laser dot, mirrored on the projected window when the
-presenter view is open.
+presenter view is open. Hold the left button to leave a glowing trail, to circle or underline
+something, which fades out a moment after you let go. Its colour, the trail width and how long
+it lasts are set in the **Laser** tab of the options (`o`).
 
 ### Options and export (`o`)
 

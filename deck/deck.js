@@ -88,7 +88,7 @@ export async function startDeck(allSlides, { footer } = {}) {
       state.remote = false;
     },
   };
-  const laser = createLaser(stage, { onMove: (x, y, visible) => presenter.laser(x, y, visible) });
+  const laser = createLaser(stage, { onMove: (...args) => presenter.laser(...args) });
   const presenter = createPresenter({ slides, numbers, names, notes, footer, apply, onLaser: laser.remote, pen, onLayout: () => fit() });
 
   // The stage fills the window, minus the edit-mode panel or the presenter view.

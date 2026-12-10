@@ -1,14 +1,15 @@
 /**
- * Options window (`o` key): HTML / GIF / PDF export, shortcuts, pen and appearance.
+ * Options window (`o` key): HTML / GIF / PDF export, shortcuts, pen, laser and appearance.
  * It floats above the slides, and Esc or `o` closes it.
  */
 import { LANGUAGES, keyLabel, lang, setLang, t } from "./i18n.js";
-import { ACTIONS, BACKDROPS, HOME_URL, UI_THEMES, actionFor, combo, exported, hasHome, resetPen, resetShortcuts, saveSettings, settings } from "./ui.js";
+import { ACTIONS, BACKDROPS, HOME_URL, LASER_PALETTE, UI_THEMES, actionFor, combo, exported, hasHome, resetLaser, resetPen, resetShortcuts, saveSettings, settings } from "./ui.js";
 
 const TABS = [
   ["export", '<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/>'],
   ["keys", '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'],
   ["pen", '<path d="m4 20 4-1 11-11-3-3L5 16l-1 4Z"/><path d="m14 6 3 3"/>'],
+  ["laser", '<circle cx="12" cy="12" r="3" style="fill: currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'],
   ["look", '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" style="fill: currentColor"/>'],
 ];
 const icon = (paths) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
@@ -52,7 +53,7 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
 
   function render() {
     root.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === state.tab));
-    body.innerHTML = { export: exportTab, keys: keysTab, pen: penTab, look: lookTab }[state.tab]();
+    body.innerHTML = { export: exportTab, keys: keysTab, pen: penTab, laser: laserTab, look: lookTab }[state.tab]();
     if (state.tab === "export") renderPicked();
   }
 
@@ -132,6 +133,39 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
         ${pen ? `<span class="opt-status">${t("opt.strokes", { n: pen.count() })}</span>` : ""}
         <button data-action="pen-reset">${t("opt.reset")}</button>
         ${pen ? `<button data-action="pen-clear">${t("opt.clearThis")}</button><button data-action="pen-clear-all">${t("opt.clearAll")}</button>` : ""}
+      </div>`;
+  }
+
+  /** Laser sliders: setting, range, step and unit. */
+  const LASER_RANGES = [
+    ["width", 2, 24, 1, "px"],
+    ["hold", 0, 5, 0.1, "s"],
+    ["fade", 0.2, 4, 0.1, "s"],
+    ["tail", 1, 15, 0.5, "s"],
+  ];
+  const laserValue = (value, unit) => (unit === "s" ? `${Number(value).toFixed(1)} s` : `${Math.round(value)} px`);
+
+  function laserTab() {
+    const key = settings.shortcuts.laser.map(keyLabel).join(", ") || "—";
+    const { color } = settings.laser;
+    const custom = !LASER_PALETTE.includes(color);
+    return `
+      <h2>${t("opt.laser")}</h2>
+      <div class="opt-help">
+        <div><kbd>${key}</kbd><span>${t("opt.laserToggle")}</span></div>
+        <div><kbd>${t("opt.leftClick")}</kbd><span>${t("opt.laserTrail")}</span></div>
+      </div>
+      <h3>${t("opt.laserColor")}</h3>
+      <div class="opt-palette">
+        ${LASER_PALETTE.map((c) => `<button class="opt-swatch ${c === color ? "on" : ""}" style="--swatch: ${c}" data-laser-color="${c}" aria-label="${c}"></button>`).join("")}
+        <label class="opt-swatch custom ${custom ? "on" : ""}" title="${t("opt.laserCustom")}"><input type="color" data-laser-custom value="${color}" /></label>
+      </div>
+      <h3>${t("opt.laserTrailTitle")}</h3>
+      <div class="opt-grid">
+        ${LASER_RANGES.map(([name, min, max, step, unit]) => `<label>${t(`opt.laser.${name}`)}<input type="range" data-laser="${name}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${settings.laser[name]}" /><output>${laserValue(settings.laser[name], unit)}</output></label>`).join("")}
+      </div>
+      <div class="opt-actions">
+        <button data-action="laser-reset">${t("opt.reset")}</button>
       </div>`;
   }
 
@@ -219,6 +253,12 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
     else if (action === "pdf") exportPdf();
     else if (action === "reset-keys") resetShortcuts(), render();
     else if (action === "pen-reset") resetPen(), render();
+    else if (action === "laser-reset") resetLaser(), render();
+    else if (button.dataset.laserColor) {
+      settings.laser.color = button.dataset.laserColor;
+      saveSettings();
+      render();
+    }
     else if (action === "pen-clear") pen.clear(), render();
     else if (action === "pen-clear-all") pen.clear(true), render();
   }
@@ -233,6 +273,14 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
       const wasCurrent = settings.pen.palette[k] === settings.pen.color;
       settings.pen.palette = settings.pen.palette.map((c, i) => (i === k ? target.value : c));
       if (wasCurrent) settings.pen.color = target.value;
+      saveSettings();
+    } else if (target.dataset.laserCustom !== undefined) {
+      settings.laser.color = target.value;
+      saveSettings();
+      body.querySelectorAll(".opt-swatch").forEach((swatch) => swatch.classList.toggle("on", swatch.contains(target)));
+    } else if (target.dataset.laser) {
+      settings.laser[target.dataset.laser] = Number(target.value);
+      target.nextElementSibling.textContent = laserValue(target.value, target.dataset.unit);
       saveSettings();
     } else if (target.dataset.pen) {
       settings.pen[target.dataset.pen] = Number(target.value);
