@@ -144,8 +144,9 @@ Opens a second window for your own screen: current slide, next step, **speaker n
 (starts at the first step forward), clock and progress. Both windows follow each other in both
 directions, including the laser pointer and pen strokes, and it also works with an exported
 HTML file. Drag the splitters to share the space between the current slide, the next step and
-the notes (pull the preview up to fold it), and double-click one to restore the default layout,
-which is remembered otherwise.
+the notes. Pulled to an edge, a splitter folds the pane on that side, and a
+double click restores the default sizes. The **Current**, **Next** and **Notes** buttons in the
+bottom bar show or hide each pane, the others then take the free space.
 
 Notes are typed right there, one per slide, and saved to `<presentation>/notes.json`. They are
 keyed by slide function and occurrence (`planRecap#2`), so a note follows its slide when you

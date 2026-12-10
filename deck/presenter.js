@@ -3,7 +3,8 @@
  * (editable) notes, a timer and the clock. Both windows stay in sync in both directions
  * (navigation, laser pointer, pen strokes) through postMessage, which also works with an
  * exported page opened from disk. The splitters between the stage, the next step and the notes
- * can be dragged, and the layout is remembered.
+ * can be dragged, and pulled to an edge they fold the pane on that side. Buttons in the bar
+ * show or hide each pane, and the layout is remembered.
  */
 import { t } from "./i18n.js";
 import { freeze, miniStage } from "./mount.js";
@@ -12,12 +13,19 @@ const PING_MS = 1500;
 const BAR = 76;
 const FONT_KEY = "deck-presenter-font";
 const LAYOUT_KEY = "deck-presenter-layout";
-/** Default layout: stage column share of the width, next-step share of the panel height. */
-const LAYOUT = { split: 0.64, next: 0.42 };
+/**
+ * Default layout: stage column share of the width, next-step share of the panel height, and
+ * the panes shown. A share of 0 or 1 folds the pane on that side of the splitter.
+ */
+const LAYOUT = { split: 0.64, next: 0.42, show: { current: true, next: true, notes: true } };
+const PANES = ["current", "next", "notes"];
 const SPLIT_RANGE = [0.15, 0.85];
-const NEXT_MAX = 0.85;
-/** Below this share, the next-step preview collapses to its heading. */
-const NEXT_COLLAPSE = 0.08;
+/** Pulled this close to an edge (share of the width or height), a splitter folds that side. */
+const SPLIT_FOLD = 0.08;
+const NEXT_FOLD = 0.08;
+const MARGIN = 20;
+/** Half the gap between the stage column and the panel, where the vertical splitter sits. */
+const GUTTER = 10;
 const isPresenter = () => new URLSearchParams(location.search).has("presenter");
 
 export function createPresenter({ slides, numbers, names, notes, footer, apply, onLaser, pen, onLayout }) {
@@ -126,6 +134,7 @@ function buildView({ slides, numbers, names, notes, footer, onLayout }) {
   bar.innerHTML = `
     <div class="pr-where"><b class="pr-slide"></b><span class="pr-step"></span><span class="pr-name"></span></div>
     <div class="pr-progress"><div></div></div>
+    <div class="pr-views" role="group" title="${t("presenter.panes")}">${PANES.map((pane) => `<button data-pane="${pane}">${t(`presenter.${pane}`)}</button>`).join("")}</div>
     <div class="pr-timer"><button data-timer="toggle" title="${t("presenter.startPause")}">▶</button><span class="pr-elapsed">0:00</span><button data-timer="reset" title="${t("presenter.reset")}">↺</button></div>
     <div class="pr-clock"></div>`;
   const divider = document.createElement("div");
@@ -159,29 +168,74 @@ function buildView({ slides, numbers, names, notes, footer, onLayout }) {
   });
 
   // Resizable layout: the vertical splitter shares the width between the stage and the panel,
-  // the horizontal one shares the panel between the next step and the notes.
-  const layout = { ...LAYOUT };
+  // the horizontal one shares the panel between the next step and the notes. Pulled to an edge,
+  // a splitter folds the pane on that side (the stage, the panel, or a section to its heading).
+  const layout = structuredClone(LAYOUT);
   try {
-    Object.assign(layout, JSON.parse(localStorage.getItem(LAYOUT_KEY)) ?? {});
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY)) ?? {};
+    Object.assign(layout, saved, { show: { ...LAYOUT.show, ...saved.show } });
   } catch {}
+  if (!PANES.some((pane) => layout.show[pane])) layout.show = { ...LAYOUT.show };
   const next = panel.querySelector(".pr-next");
+  const notesBox = panel.querySelector(".pr-notes");
+  const splitH = panel.querySelector(".pr-split-h");
   const thumbBox = panel.querySelector(".pr-thumb");
   const endBox = panel.querySelector(".pr-end");
+  const views = bar.querySelector(".pr-views");
   const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
+  const folded = (value) => value === 0 || value === 1;
+
+  /** Horizontal geometry: where the splitter sits, and which columns are visible. */
+  function columns() {
+    const { current } = layout.show;
+    const panelOn = layout.show.next || layout.show.notes;
+    const both = current && panelOn;
+    const [left, right] = [MARGIN, innerWidth - MARGIN];
+    // A single column spreads between the margins: the splitter sits just outside them.
+    let x = current ? right + GUTTER : left - GUTTER;
+    if (both) x = layout.split === 0 ? left : layout.split === 1 ? right : layout.split * innerWidth;
+    return { both, x, stage: current && (!both || layout.split > 0), panel: panelOn && (!both || layout.split < 1) };
+  }
+  const headingHeight = (section) => section.querySelector("h3").offsetHeight + 8;
+  /** Largest next-step share: the preview cannot grow wider than the panel. */
+  const nextMax = () => (headingHeight(next) + (panel.clientWidth * 9) / 16) / (panel.clientHeight || 1);
 
   function applyLayout() {
-    layout.split = clamp(layout.split, ...SPLIT_RANGE);
-    layout.next = clamp(layout.next, 0, NEXT_MAX);
-    document.body.style.setProperty("--pr-split", layout.split);
-    // The preview keeps its 16:9 ratio inside the height it is given, never wider than the panel.
-    // Beyond the panel width the preview cannot grow: the share stops there.
-    const heading = next.querySelector("h3").offsetHeight + 8;
+    if (!folded(layout.split)) layout.split = clamp(layout.split, ...SPLIT_RANGE);
+    if (!folded(layout.next)) layout.next = clamp(layout.next, NEXT_FOLD, 1 - NEXT_FOLD);
+    const col = columns();
+    document.body.classList.toggle("pr-no-stage", !col.stage);
+    panel.hidden = !col.panel;
+    panel.style.left = `${col.x + GUTTER}px`;
+    divider.hidden = !col.both;
+    divider.style.left = `${col.x - GUTTER}px`;
+
+    // Panel: the next step and the notes, each one shown, hidden or folded to its heading.
+    const { next: showNext, notes: showNotes } = layout.show;
+    const both = showNext && showNotes;
+    next.hidden = !showNext;
+    notesBox.hidden = !showNotes;
+    splitH.hidden = !both;
+    next.classList.toggle("collapsed", both && layout.next === 0);
+    notesBox.classList.toggle("collapsed", both && layout.next === 1);
+    // The next step fills what the notes leave, unless it has its own share of the height.
+    const fill = !showNotes || (both && layout.next === 1);
     const full = panel.clientHeight || 1;
-    layout.next = Math.min(layout.next, (heading + (panel.clientWidth * 9) / 16) / full);
-    const width = Math.min(panel.clientWidth, (Math.max(0, layout.next * full - heading) * 16) / 9);
-    const collapsed = layout.next < NEXT_COLLAPSE;
-    next.classList.toggle("collapsed", collapsed);
+    const heading = headingHeight(next);
+    let height = fill ? full - (showNotes ? splitH.offsetHeight + headingHeight(notesBox) : 0) : heading;
+    if (both && !folded(layout.next)) height = Math.min(layout.next, nextMax()) * full;
+    Object.assign(next.style, { flex: fill ? "1 1 0" : "none", height: fill ? "" : `${height}px` });
+    // The preview keeps its 16:9 ratio inside the height it is given, never wider than the panel.
+    const width = Math.min(panel.clientWidth, (Math.max(0, height - heading) * 16) / 9);
     for (const box of [thumbBox, endBox]) Object.assign(box.style, { width: `${width}px`, height: `${(width * 9) / 16}px` });
+
+    // The last visible pane cannot be hidden.
+    const count = PANES.filter((pane) => layout.show[pane]).length;
+    for (const button of views.children) {
+      const on = layout.show[button.dataset.pane];
+      button.setAttribute("aria-pressed", on);
+      button.disabled = on && count === 1;
+    }
     onLayout?.();
   }
   const saveLayout = () => {
@@ -189,6 +243,20 @@ function buildView({ slides, numbers, names, notes, footer, onLayout }) {
       localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
     } catch {}
   };
+
+  views.addEventListener("click", (event) => {
+    const pane = event.target.closest("[data-pane]")?.dataset.pane;
+    if (!pane) return;
+    const on = !layout.show[pane];
+    layout.show[pane] = on;
+    // A pane shown again opens up, even if it was folded before being hidden.
+    if (on && pane === "current" && layout.split === 0) layout.split = LAYOUT.split;
+    if (on && pane !== "current" && layout.split === 1) layout.split = LAYOUT.split;
+    if (on && pane === "next" && layout.next === 0) layout.next = LAYOUT.next;
+    if (on && pane === "notes" && layout.next === 1) layout.next = LAYOUT.next;
+    applyLayout();
+    saveLayout();
+  });
 
   function draggable(handle, onMove) {
     handle.addEventListener("pointerdown", (event) => {
@@ -211,20 +279,25 @@ function buildView({ slides, numbers, names, notes, footer, onLayout }) {
     handle.addEventListener("pointerup", end);
     handle.addEventListener("pointercancel", end);
   }
-  draggable(divider, (event) => (layout.split = event.clientX / innerWidth));
-  draggable(panel.querySelector(".pr-split-h"), (event) => {
-    const top = panel.getBoundingClientRect().top;
-    const share = (event.clientY - top) / panel.clientHeight;
-    layout.next = share < NEXT_COLLAPSE ? 0 : share;
+  draggable(divider, (event) => {
+    const share = event.clientX / innerWidth;
+    layout.split = share < SPLIT_FOLD ? 0 : share > 1 - SPLIT_FOLD ? 1 : share;
   });
-  // Double click: back to the default layout.
-  for (const handle of [divider, panel.querySelector(".pr-split-h")])
+  draggable(splitH, (event) => {
+    const share = (event.clientY - panel.getBoundingClientRect().top) / panel.clientHeight;
+    // Beyond the panel width the preview cannot grow, so the share stops there until the notes fold.
+    layout.next = share < NEXT_FOLD ? 0 : share > 1 - NEXT_FOLD ? 1 : Math.min(share, nextMax());
+  });
+  // Double click: back to the default sizes, keeping the panes shown.
+  for (const handle of [divider, splitH])
     handle.addEventListener("dblclick", () => {
-      Object.assign(layout, LAYOUT);
+      Object.assign(layout, { split: LAYOUT.split, next: LAYOUT.next });
       applyLayout();
       saveLayout();
     });
   new ResizeObserver(applyLayout).observe(panel);
+  // No first call here: the observer runs once on its own, after the deck has defined its fit().
+  addEventListener("resize", applyLayout);
 
   // Timer: starts at the first step forward, or with the button.
   const elapsed = () => state.elapsed + (state.running ? Date.now() - state.started : 0);
@@ -258,9 +331,12 @@ function buildView({ slides, numbers, names, notes, footer, onLayout }) {
   let first = true;
   return {
     // The stage sits at the top of its column, so a narrow column leaves room below it.
+    // Alone, it is centred in the window above the bar.
     area() {
-      const w = Math.max(80, Math.round(innerWidth * layout.split) - 30);
-      return { x: 20, y: 20, w, h: Math.min(innerHeight - BAR - 30, (w * 9) / 16) };
+      const col = columns();
+      const w = Math.max(80, Math.round(col.x - GUTTER - MARGIN));
+      const h = innerHeight - BAR - 30;
+      return { x: MARGIN, y: MARGIN, w, h: col.panel ? Math.min(h, (w * 9) / 16) : h };
     },
     /** Redraws the next-step preview (hidden slides changed). */
     redraw() {

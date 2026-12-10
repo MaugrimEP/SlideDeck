@@ -455,7 +455,8 @@ body.laser-on .stage { cursor: none; }
 
 /* ---------- presenter view ---------- */
 
-body.presenter { --pr-split: 0.64; color: #e8ebf2; font-family: var(--opt-ui); }
+body.presenter { color: #e8ebf2; font-family: var(--opt-ui); }
+body.pr-no-stage .stage:not(.mini) { visibility: hidden; }
 body.pr-resizing { user-select: none; }
 body.pr-resizing .stage, body.pr-resizing .pr-thumb { pointer-events: none; }
 
@@ -464,19 +465,22 @@ body.pr-resizing .stage, body.pr-resizing .pr-thumb { pointer-events: none; }
   top: 20px;
   right: 20px;
   bottom: 96px;
-  left: calc(var(--pr-split) * 100% + 10px);
   display: flex !important;
   flex-direction: column;
 }
 
+.pr-panel[hidden], .pr-panel [hidden], .pr-split-v[hidden] { display: none !important; }
 .pr-next { flex: none; overflow: hidden; }
+.pr-next .pr-thumb, .pr-next .pr-end { margin: 0 auto; }
 .pr-next.collapsed .pr-thumb, .pr-next.collapsed .pr-end { display: none; }
+.pr-notes.collapsed { flex: none; }
+.pr-notes.collapsed textarea, .pr-notes.collapsed .pr-tools { display: none; }
 
 /* Splitters: a wide grab zone around a thin line, which lights up on hover and while dragging. */
 .pr-split { position: relative; z-index: 5; flex: none; touch-action: none; }
 .pr-split::after { content: ""; position: absolute; border-radius: 99px; background: rgba(255, 255, 255, 0.08); transition: background 0.15s; }
 .pr-split:hover::after, .pr-split.dragging::after { background: var(--opt-accent); }
-.pr-split-v { position: fixed; top: 20px; bottom: 96px; left: calc(var(--pr-split) * 100% - 10px); width: 20px; display: block !important; cursor: col-resize; }
+.pr-split-v { position: fixed; top: 20px; bottom: 96px; width: 20px; display: block !important; cursor: col-resize; }
 .pr-split-v::after { top: 0; bottom: 0; left: 9px; width: 2px; }
 .pr-split-h { height: 18px; cursor: row-resize; }
 .pr-split-h::after { left: 0; right: 0; top: 8px; height: 2px; }
@@ -511,6 +515,21 @@ body.pr-resizing .stage, body.pr-resizing .pr-thumb { pointer-events: none; }
 }
 
 .pr-tools button:hover, .pr-timer button:hover { background: rgba(255, 255, 255, 0.14); }
+
+/* Pane toggles: lit when the pane is shown, the last one shown cannot be turned off. */
+.pr-views { display: flex; gap: 4px; }
+.pr-views button {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(232, 235, 242, 0.45);
+  font: 13px var(--opt-ui);
+  cursor: pointer;
+}
+.pr-views button:hover { background: rgba(255, 255, 255, 0.08); }
+.pr-views button[aria-pressed="true"] { border-color: var(--opt-accent); background: rgba(255, 255, 255, 0.1); color: inherit; }
+.pr-views button:disabled { cursor: default; }
 
 .pr-notes textarea {
   flex: 1;
