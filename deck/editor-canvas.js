@@ -45,6 +45,8 @@ const MIN_ROW = 36;
 const NEW_TABLE = { col: 260, row: 76, width: 1500, size: 30 };
 /** Width of the band along the frame of a selected table that moves it, in screen pixels. */
 const TABLE_EDGE = 9;
+/** The same band along a text, which a click elsewhere writes in. */
+const TEXT_EDGE = 5;
 /** Inline formatting kept from what is typed or pasted, and colours as theme classes. */
 const INLINE = { b: "b", strong: "b", i: "i", em: "i", u: "u", sub: "sub", sup: "sup" };
 export const TEXT_COLORS = ["ink", "ink-soft", "blue", "green", "red"];
@@ -278,6 +280,10 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       return draw();
     }
     if (element) {
+      // A click on a text writes in it where it falls, once released without moving (a drag
+      // still moves it). Its frame moves it, and a text of a group waits for its group to open.
+      const alone = state.selection.length === 1 && state.selection[0] === element.id;
+      const write = writesOnClick(element, p, alone) && !event.shiftKey ? { id: element.id, at: { x: event.clientX, y: event.clientY } } : null;
       // A click on an element of a group already selected picks that element alone (on release).
       const group = expand([element.id]);
       const member = group.length > 1 && group.every((id) => state.selection.includes(id)) && state.selection.length === group.length ? element.id : null;
@@ -285,7 +291,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       else if (!state.selection.includes(element.id)) state.selection = group;
       const moving = selected();
       state.drag = moving.length
-        ? { kind: "move", start: p, dx: 0, dy: 0, box: union(moving.map(bounds)), boxes: moving.map((e) => [e, bounds(e)]), snapshot: record(), member: event.shiftKey ? null : member }
+        ? { kind: "move", start: p, dx: 0, dy: 0, box: union(moving.map(bounds)), boxes: moving.map((e) => [e, bounds(e)]), snapshot: record(), member: event.shiftKey ? null : member, write }
         : null;
     } else {
       if (!event.shiftKey) state.selection = [];
@@ -301,8 +307,10 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     if (!drag) {
       const element = state.tool === "select" ? hit(p) : null;
       if (element?.id !== state.hover) (state.hover = element?.id ?? null), draw();
-      const inTable = element?.type === "table" && state.selection.length === 1 && state.selection[0] === element.id && !onFrame(element, p);
-      layer.style.cursor = state.tool !== "select" ? "crosshair" : inTable ? "cell" : element ? "move" : "default";
+      const alone = Boolean(element) && state.selection.length === 1 && state.selection[0] === element.id;
+      const inTable = element?.type === "table" && alone && !onFrame(element, p);
+      const onText = element && writesOnClick(element, p, alone);
+      layer.style.cursor = state.tool !== "select" ? "crosshair" : inTable ? "cell" : onText ? "text" : element ? "move" : "default";
       return;
     }
     if (drag.kind === "cells") {
@@ -360,6 +368,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
         const node = nodeOf(element.id);
         if (node) node.style.translate = "";
       }
+      if (!cancel && !drag.dx && !drag.dy && drag.write && byId(drag.write.id)) return startEdit(byId(drag.write.id), { at: drag.write.at });
       if (!cancel && !drag.dx && !drag.dy && drag.member) state.selection = [drag.member];
       if (cancel || (!drag.dx && !drag.dy)) return draw();
       remember(drag.snapshot);
@@ -884,10 +893,19 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     return Boolean(r) && at.r >= r.r0 && at.r <= r.r1 && at.c >= r.c0 && at.c <= r.c1;
   };
 
+  /**
+   * True when a click at `p` writes in a text box or a list: inside, off its frame, and for a
+   * text of a group, once that text is selected alone.
+   */
+  function writesOnClick(element, p, alone) {
+    if (!FLOWING.has(element.type) || (element.group && !alone)) return false;
+    return !onFrame(element, p, TEXT_EDGE);
+  }
+
   /** True on the band along the frame of a table, which moves it. */
-  function onFrame(element, p) {
+  function onFrame(element, p, edge = TABLE_EDGE) {
     const b = bounds(element);
-    const band = TABLE_EDGE / scale();
+    const band = edge / scale();
     return p.x - b.x < band || b.x + b.w - p.x < band || p.y - b.y < band || b.y + b.h - p.y < band;
   }
 

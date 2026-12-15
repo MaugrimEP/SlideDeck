@@ -217,7 +217,9 @@ crop.
 selects and moves them as one. A second click picks one element of the group, and
 `Ctrl+Alt+Shift+G` undoes the group.
 
-A text box aligned left is only as wide as its text (up to its width, where it wraps), so that
+Over a text the pointer becomes a text cursor, and a click writes in it right where it falls
+(a drag from the text still moves it, as does its edge, and Esc after a click leaves the box
+selected to format it whole). A text box aligned left is only as wide as its text (up to its width, where it wraps), so that
 a click beside the words does not select it.
 
 **Present** goes back to the slide alone, in fullscreen. The interface never shows in the
