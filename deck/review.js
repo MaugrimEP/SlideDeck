@@ -14,7 +14,7 @@ const MAX_TARGETS = 6;
 const TOOLS = { p: "pen", n: "note", x: "erase" };
 const ACTIVE_KEY = "deck-review-active";
 
-export function createReview(stage, { names, goto, onLayout }) {
+export function createReview(stage, { names, goto, onLayout, onChange = () => {} }) {
   const url = new URL("__feedback", location.href);
   const localKey = `deck-feedback:${url.pathname}`;
   const state = { active: false, overlay: false, tool: "pen", index: 0, step: 0, steps: 1 };
@@ -107,6 +107,7 @@ export function createReview(stage, { names, goto, onLayout }) {
   }
 
   function save() {
+    onChange();
     clearTimeout(saveTimer);
     setStatus(t("review.saving"));
     saveTimer = setTimeout(flush, SAVE_DELAY);
@@ -396,6 +397,7 @@ export function createReview(stage, { names, goto, onLayout }) {
   }
 
   const ready = load().then(() => {
+    onChange();
     let resume = false;
     try {
       resume = sessionStorage.getItem(ACTIVE_KEY) === "1";
@@ -454,6 +456,12 @@ export function createReview(stage, { names, goto, onLayout }) {
         renderLayer();
       },
       data: () => data,
+      /** Annotations and note of a slide, for the badge of the editor's film strip. */
+      count(index) {
+        const slide = data.slides[String(index + 1)];
+        if (!slide) return 0;
+        return Object.values(slide.steps).reduce((sum, list) => sum + list.length, 0) + (slide.note?.trim() ? 1 : 0);
+      },
     },
   };
 }

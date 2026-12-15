@@ -85,6 +85,7 @@ export async function startDeck(list, config = {}) {
     names,
     goto: (index, step) => show(index, step, false),
     onLayout: () => (editor ? editor.relayout() : fit()),
+    onChange: () => editor?.refreshComments(),
   });
   let editor = null;
   const pen = createPen(stage, { onChange: (message) => presenter.pen(message) });
@@ -262,6 +263,8 @@ export async function startDeck(list, config = {}) {
     /** A scene was saved: the presenter window loads it again. */
     onSaved: () => presenter.reloadPeers(state.index, state.step),
     rebuild,
+    /** Number of edit-mode comments on a slide (badge of the film strip). */
+    comments: (index) => review.api.count(index),
     /** Notes, hidden state and comments of a slide, which an undo gives back. */
     stateOf: (index) => ({ notes: notes.stateOf(index), review: review.stateOf(index) }),
   });

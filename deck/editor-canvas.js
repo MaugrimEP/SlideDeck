@@ -7,7 +7,7 @@
  * is edited it is shown in its final state, the elements of other steps faded, so that every
  * element can be reached. A change is applied to the scene object the slide renders from, the
  * slide is built again in place, and the scene file is saved shortly after (tools/serve.py).
- * Code slides are not editable here.
+ * On a slide written in code, the elements go in a layer drawn over it (`overlay`).
  */
 import { renderElement, textStyle, visibleAt } from "./scene.js";
 
@@ -49,9 +49,10 @@ export const TEXT_COLORS = ["ink", "ink-soft", "blue", "green", "red"];
  * `refresh()`: builds the current slide again. `onSaved(index)`: a scene file was written.
  * `onTool(tool)`: the tool changed. `onContext(point)`: right click on an element.
  * `onError(message)`: a save failed. `onFormula()`: a formula was double-clicked (its source
- * is edited in the side panel).
+ * is edited in the side panel). `onOverlay(index, src)`: the layer of a slide in code got its
+ * file, which slides.json must name.
  */
-export function createCanvas({ stage, slides, entries, current, position, refresh, onSaved, onTool, onContext, onError, onFormula }) {
+export function createCanvas({ stage, slides, entries, current, position, refresh, onSaved, onTool, onContext, onError, onFormula, onOverlay }) {
   const layer = document.createElement("div");
   layer.className = "ed-canvas";
   stage.appendChild(layer);
@@ -63,16 +64,35 @@ export function createCanvas({ stage, slides, entries, current, position, refres
 
   // ---------- data ----------
 
-  const scene = (index = position().index) => slides[index]?.scene ?? null;
+  /**
+   * What is edited on a slide: its scene, or for a slide in code the layer drawn over it
+   * (deck/scene.js `overlaid()`), created empty the first time.
+   */
+  const scene = (index = position().index) => {
+    const slide = slides[index];
+    if (slide?.scene) return slide.scene;
+    if (slide && "overlay" in slide) return (slide.overlay ??= { elements: [] });
+    return null;
+  };
+  const isOverlay = (index = position().index) => !slides[index]?.scene;
+  /** Where the elements are drawn: the slide, or the layer over a slide in code. */
+  const host = () => {
+    const el = current()?.el;
+    return isOverlay() ? (el?.querySelector(":scope > .scene-overlay") ?? null) : el;
+  };
   const elements = () => (scene().elements ??= []);
   const byId = (id) => elements().find((element) => element.id === id);
   const selected = () => state.selection.map(byId).filter(Boolean);
-  const nodeOf = (id) => current()?.el.querySelector(`[data-id="${CSS.escape(id)}"]`) ?? null;
+  const nodeOf = (id) => host()?.querySelector(`:scope > [data-id="${CSS.escape(id)}"]`) ?? null;
   const isLine = (element) => LINES.has(element.type);
   const scale = () => stage.getBoundingClientRect().width / NS_STAGE.w;
 
-  /** Editable: a scene slide whose file is known. */
-  const editable = (index) => Boolean(scene(index)) && Boolean(entries[index]?.src?.endsWith(".json"));
+  /** Editable: a scene of slides.json, or a slide in code of slides.json (its layer). */
+  const editable = (index) => {
+    const slide = slides[index];
+    if (!slide || !entries[index]?.src) return false;
+    return slide.scene ? entries[index].src.endsWith(".json") : "overlay" in slide;
+  };
 
   /** Box of an element in stage pixels, measured on the slide (titles and lists have no size). */
   function bounds(element) {
@@ -156,15 +176,35 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     await save(pending);
   }
 
+  /** Layer files being created, by slide: a second save waits for the first one. */
+  const creating = new Map();
+
   async function save(index) {
     saveTimer = null;
     try {
-      const response = await fetch(new URL("__scene", location.href), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ src: entries[index].src, data: scene(index) }),
-      });
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? response.status);
+      const entry = entries[index];
+      const overlay = isOverlay(index);
+      await creating.get(index);
+      const src = overlay ? entry.overlay : entry.src;
+      const post = async () => {
+        const response = await fetch(new URL("__scene", location.href), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // A new layer gets a free name next to the slides (pages/<name>-overlay-N.json).
+          body: JSON.stringify(src ? { src, data: scene(index) } : { data: scene(index), prefix: `${entry.src.split("/").pop().replace(/\.\w+$/, "")}-overlay` }),
+        });
+        const answer = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(answer.error ?? response.status);
+        return answer;
+      };
+      if (overlay && !src) {
+        const job = post().then((answer) => {
+          entry.overlay = answer.src;
+          return onOverlay(index, answer.src);
+        });
+        creating.set(index, job);
+        await job.finally(() => creating.delete(index));
+      } else await post();
       onSaved(index);
     } catch (error) {
       onError(error.message);
@@ -409,10 +449,9 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   /** Draws one element again in place (during a resize), faded if it is out of this step. */
   function redrawElement(element) {
     const old = nodeOf(element.id);
-    const slide = current()?.el;
-    if (!old || !slide) return;
-    const node = renderElement(slide, element);
-    slide.insertBefore(node, old);
+    if (!old) return;
+    const node = renderElement(old.parentNode, element);
+    old.parentNode.insertBefore(node, old);
     node.classList.toggle("ed-ghost", old.classList.contains("ed-ghost"));
     old.remove();
   }

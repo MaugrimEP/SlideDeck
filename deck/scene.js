@@ -106,7 +106,8 @@ export function renderElement(root, element, base = location.href) {
 /** Visible at step `s` (from 1): entered and not left yet. */
 export const visibleAt = (element, s) => step(element.step) <= s && !(element.exit && step(element.exit) <= s);
 
-function enter(tl, node, element, at) {
+/** Entrance of an element at `at`, in `limit` seconds at most (a step of a slide in code). */
+function enter(tl, node, element, at, limit = Infinity) {
   const kind = element.enter ?? DEFAULT_ENTER[element.type] ?? "fade";
   if (kind === "draw") {
     const paths = [...node.querySelectorAll("[data-draw]")];
@@ -115,13 +116,60 @@ function enter(tl, node, element, at) {
         const length = path.getTotalLength();
         gsap.set(path, { strokeDasharray: length, strokeDashoffset: length });
       }
-      tl.to(paths, { strokeDashoffset: 0, duration: 0.8, ease: "power2.inOut" }, at);
+      const duration = Math.min(0.8, limit);
+      tl.to(paths, { strokeDashoffset: 0, duration, ease: "power2.inOut" }, at);
       const heads = node.querySelectorAll("[data-head]");
-      if (heads.length) tl.from(heads, { opacity: 0, duration: 0.2 }, at + 0.6);
+      if (heads.length) tl.from(heads, { opacity: 0, duration: duration / 4 }, at + duration * 0.75);
       return;
     }
   }
-  tl.from(node, { ...(ENTER[kind] ?? ENTER.fade) }, at);
+  const preset = ENTER[kind] ?? ENTER.fade;
+  tl.from(node, { ...preset, duration: Math.min(preset.duration, limit) }, at);
+}
+
+/**
+ * A slide written in code with a layer of elements drawn over it (`overlay`, a scene edited in
+ * the visual editor). Its elements appear within the steps of the code: an element of step k
+ * enters during that step and has finished by its end, so that the steps keep their timing.
+ * `wrapped.overlay` is read at each mount, which lets the editor change it in place.
+ */
+export function overlaid(slide, data, base = location.href) {
+  const wrapped = (root) => {
+    const tl = slide(root);
+    if (wrapped.overlay) drawOverlay(root, tl, wrapped.overlay, base);
+    return tl;
+  };
+  wrapped.context = slide.context;
+  wrapped.slideName = slide.slideName ?? slide.name;
+  wrapped.overlay = data ?? null;
+  return wrapped;
+}
+
+function drawOverlay(root, tl, data, base) {
+  const layer = document.createElement("div");
+  layer.className = "scene-overlay";
+  Object.assign(layer.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+  root.appendChild(layer);
+  // The ends of the steps, as deck/mount.js reads them.
+  const times = Object.entries(tl.labels).filter(([name]) => name.startsWith("stop-")).map(([, time]) => time);
+  const stops = [...new Set(times)].filter((time) => time > 0).sort((a, b) => a - b);
+  if (!stops.length || stops.at(-1) < tl.duration() - 1e-6) stops.push(tl.duration());
+  const begin = (k) => (k <= 1 ? 0 : stops[k - 2]);
+  const end = (k) => stops[k - 1];
+  const clamp = (value) => Math.min(step(value), stops.length);
+  for (const element of data.elements ?? []) {
+    if (!element || !RENDER[element.type]) continue;
+    const node = renderElement(layer, element, base);
+    const k = clamp(element.step);
+    const window = end(k) - begin(k);
+    // A step too short to play an entrance (or the start of the slide) shows the element at once.
+    if (window >= 0.1) enter(tl, node, element, begin(k), window);
+    else if (k > 1) tl.fromTo(node, { opacity: 0 }, { opacity: 1, duration: 0.05, immediateRender: false }, Math.max(0, end(k) - 0.05));
+    if (element.exit && step(element.exit) > k && step(element.exit) <= stops.length) {
+      const e = step(element.exit);
+      tl.to(node, { opacity: 0, duration: Math.min(0.4, Math.max(0.05, end(e) - begin(e))), ease: "power2.in" }, begin(e));
+    }
+  }
 }
 
 // ---------- elements ----------

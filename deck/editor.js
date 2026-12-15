@@ -40,6 +40,7 @@ const ICONS = {
   text: '<path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/>',
   formula: '<path d="M18 5H7l6 7-6 7h11"/>',
+  comment: '<path d="M4 5h16v11H9l-5 4z"/>',
   list: '<circle cx="5" cy="7" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="17" r="1.2"/><path d="M10 7h10M10 12h10M10 17h10"/>',
   alignLeft: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   alignCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
@@ -88,7 +89,7 @@ addStrings({
     "ed.slideTitle": "Slide {n}",
     "ed.kind.code": "Code",
     "ed.kind.scene": "Visual",
-    "ed.kindHelp.code": "Written in code by you or an agent. Ask the agent to change it, or leave comments.",
+    "ed.kindHelp.code": "Written in code by you or an agent, who changes the code itself. The shapes and texts you add go in a layer drawn over it, in its steps.",
     "ed.kindHelp.scene": "Described as data in a .json file, which the editor changes directly. Select an element to see its format options.",
     "ed.source": "File",
     "ed.function": "Function",
@@ -172,6 +173,7 @@ addStrings({
     "ed.italic": "Italic",
     "ed.underline": "Underline",
     "ed.list": "Bulleted list",
+    "ed.comments": "{n} comments, click to open them (e)",
     "ed.color": "Text colour",
     "ed.color.ink": "Ink",
     "ed.color.ink-soft": "Grey",
@@ -189,7 +191,7 @@ addStrings({
     "ed.tool.ellipse": "Ellipse",
     "ed.tool.line": "Line",
     "ed.tool.arrow": "Arrow",
-    "ed.visualOnly": "Shapes go on visual slides, such as the new slides",
+    "ed.visualOnly": "To draw on these slides, first choose « Allow adding and moving slides » in the Slide menu",
     "ed.cut": "Cut",
     "ed.copy": "Copy",
     "ed.paste": "Paste",
@@ -238,7 +240,7 @@ addStrings({
     "ed.slideTitle": "Slide {n}",
     "ed.kind.code": "Code",
     "ed.kind.scene": "Visuelle",
-    "ed.kindHelp.code": "Écrite en code, par vous ou un agent. Demandez la modification à l'agent, ou laissez des commentaires.",
+    "ed.kindHelp.code": "Écrite en code, par vous ou un agent, qui modifie le code lui-même. Les formes et les textes que vous ajoutez vont dans un calque posé dessus, dans ses étapes.",
     "ed.kindHelp.scene": "Décrite en données dans un fichier .json, que l'éditeur modifie directement. Sélectionnez un élément pour voir ses options de format.",
     "ed.source": "Fichier",
     "ed.function": "Fonction",
@@ -322,6 +324,7 @@ addStrings({
     "ed.italic": "Italique",
     "ed.underline": "Souligné",
     "ed.list": "Liste à puces",
+    "ed.comments": "{n} commentaires, cliquer pour les ouvrir (e)",
     "ed.color": "Couleur du texte",
     "ed.color.ink": "Encre",
     "ed.color.ink-soft": "Gris",
@@ -339,7 +342,7 @@ addStrings({
     "ed.tool.ellipse": "Ellipse",
     "ed.tool.line": "Trait",
     "ed.tool.arrow": "Flèche",
-    "ed.visualOnly": "Les formes se placent sur les slides visuelles, comme les nouvelles slides",
+    "ed.visualOnly": "Pour dessiner sur ces slides, choisissez d'abord « Permettre d'ajouter et de déplacer les slides » dans le menu Diapositive",
     "ed.cut": "Couper",
     "ed.copy": "Copier",
     "ed.paste": "Coller",
@@ -365,7 +368,7 @@ export function editorAvailable() {
   return hasHome() && !exported() && !thumbnail() && !query.has("presenter") && window.top === window;
 }
 
-const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, rebuild() {}, handleKey: () => false, setMode() {}, relayout() {} };
+const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, refreshComments() {}, rebuild() {}, handleKey: () => false, setMode() {}, relayout() {} };
 
 /**
  * `slides`, `numbers`, `names`: the deck's slides. `actions`: the deck's keyboard actions,
@@ -373,7 +376,7 @@ const STUB = { area: () => null, active: () => false, editing: () => false, togg
  * slides skipped when presenting. `extraInset()`: width taken on the right by another panel
  * (edit-mode comments). `onLayout()`: the stage must be fitted again.
  */
-export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf, play }) {
+export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf, play, comments = () => 0 }) {
   if (!editorAvailable()) return STUB;
   loadStyle("editor.css");
   const state = { active: remembered(ACTIVE_KEY, false), panel: remembered(PANEL_KEY, false), index: 0, step: 0, steps: 1, menu: null };
@@ -392,6 +395,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     onTool: () => render(),
     onContext: (at) => openMenu("element", at),
     onFormula: () => setPanel(true, ".ed-formula"),
+    onOverlay: (index, src) => ops.setOverlay(index, src),
     onError: (message) => showToast(t("ed.error", { error: message })),
   });
 
@@ -523,6 +527,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         <span class="ed-number">${numbers[i]}</span>
         <button class="ed-thumb" data-goto="${i}" title="${escape(names[i] || t("ed.slideTitle", { n: numbers[i] }))}">
           <span class="ed-eye" data-hide="${i}" role="button"></span>
+          <span class="ed-comments" data-comments="${i}" role="button" hidden></span>
           ${slide.scene ? "" : '<span class="ed-code" aria-hidden="true">&lt;/&gt;</span>'}
         </button>
       </div>`)
@@ -645,7 +650,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   }
 
   root.addEventListener("click", (event) => {
-    const target = event.target.closest("button, [data-hide]");
+    const target = event.target.closest("button, [data-hide], [data-comments]");
     if (!target) return;
     if (target.dataset.menu) return openMenu(state.menu === target.dataset.menu ? null : target.dataset.menu);
     if (target.dataset.item !== undefined) {
@@ -668,6 +673,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     if (target.dataset.valign) return togglePop(null), canvas.format("valign", target.dataset.valign === "top" ? undefined : target.dataset.valign);
     if (target.dataset.format) return formatButton(target.dataset.format);
     if (target.dataset.hide !== undefined) return event.stopPropagation(), hide(Number(target.dataset.hide));
+    if (target.dataset.comments !== undefined) return event.stopPropagation(), openComments(Number(target.dataset.comments));
     if (target.dataset.goto !== undefined) {
       if (dragged) return (dragged = false);
       return goto(Number(target.dataset.goto), 0);
@@ -1122,6 +1128,23 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     addImage([...event.dataTransfer.files].find((item) => item.type.startsWith("image/")));
   });
 
+  /** Badge of the slides that carry edit-mode comments (`e` key). */
+  function refreshComments() {
+    frames.forEach((frame, i) => {
+      const badge = frame.querySelector(".ed-comments");
+      const n = comments(i);
+      badge.hidden = !n;
+      badge.innerHTML = `${icon("comment")}<b>${n}</b>`;
+      badge.title = t("ed.comments", { n });
+    });
+  }
+
+  /** Opens the comments of a slide (edit mode, `e` key). */
+  function openComments(i) {
+    goto(i, 0);
+    if (!document.body.classList.contains("reviewing")) actions.edit();
+  }
+
   function refreshHidden() {
     frames.forEach((frame, i) => {
       const hidden = isHidden(i);
@@ -1134,6 +1157,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
 
   fillFilm();
   refreshHidden();
+  refreshComments();
   render();
 
   return {
@@ -1194,9 +1218,11 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     },
     /** Another panel took the right side (or left it): the layout follows. */
     /** The slides were read again from slides.json: the film strip follows. */
+    refreshComments,
     rebuild() {
       fillFilm();
       refreshHidden();
+      refreshComments();
       canvas.rebuild();
     },
     relayout() {

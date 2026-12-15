@@ -169,7 +169,16 @@ for 10 px), `Del` deletes it, `Ctrl+C` / `Ctrl+V` / `Ctrl+D` copy, paste and dup
 `Ctrl+↑` / `Ctrl+↓` change the stacking order (with Shift, to the front or the back), also from
 a right click. While a slide is edited it is shown complete, the elements of other steps faded,
 and a new shape appears at the current step. Each change is saved to its `.json` file at once,
-and `Ctrl+Z` undoes it. Slides written in code are not edited here.
+and `Ctrl+Z` undoes it.
+
+**Slides written in code get a layer.** The same tools draw shapes, texts, formulas and images
+over a slide in code, in a layer saved next to it (`pages/<name>-overlay-N.json`, named by the
+`overlay` field of its entry in `slides.json`). The code itself is not touched, and the
+elements of the layer appear within its steps, without changing their timing. A duplicated or
+pasted slide gets its own copy of the layer.
+
+**Comments** of the edit mode (`e`) show as a badge on the thumbnails of the film strip, and a
+click on the badge opens them on that slide.
 
 **Text is written in place.** The Text tool adds a text box (a click, or a drag for its width),
 and a double-click or `Enter` writes in a text, a list or the label of a shape. Formulas are

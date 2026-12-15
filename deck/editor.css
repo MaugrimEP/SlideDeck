@@ -649,3 +649,22 @@ body.reviewing .ed-canvas > * { display: none; }
   font-weight: 600 !important;
 }
 .ed-wide svg { width: 16px !important; height: 16px !important; }
+
+/* Edit-mode comments on a slide: a badge that opens them. */
+.ed-comments {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 4px;
+  border-radius: 9px;
+  background: var(--u-accent);
+  color: var(--u-on-accent);
+  font: 600 11px system-ui, sans-serif;
+  cursor: pointer;
+}
+.ed-comments[hidden] { display: none; }
+.ed-root .ed-comments svg { width: 12px; height: 12px; stroke-width: 2.2; }

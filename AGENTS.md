@@ -58,6 +58,10 @@ SlideDeck/
   `index.html` se migre avec `python3 tools/migrate.py <présentation>`. L'utilisateur peut aussi
   réorganiser les slides dans l'éditeur, qui réécrit `slides.json` et crée les nouvelles slides en
   scènes `pages/slide-N.json`. Relire donc le manifeste avant de le modifier.
+- Une slide en code peut porter un **calque** dessiné dans l'éditeur (`"overlay":
+  "pages/plan-overlay-1.json"`), une scène dont les éléments se posent par-dessus et apparaissent
+  dans les étapes du code (`step` = numéro d'étape de la slide). Garder ce champ et ce fichier
+  en modifiant la slide, et vérifier le calque à la capture si le nombre d'étapes change.
 - Fonction utile à une seule présentation : `helpers.js` dans son dossier.
 - Fonction réutilisée par plusieurs présentations : `deck/components.js`.
   Chercher avant de créer, **réutiliser avant de dupliquer**, API courte et explicite.

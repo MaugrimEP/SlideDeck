@@ -102,6 +102,7 @@ async function embedManifest(page, warnings) {
   for (const entry of loaded.entries) {
     sources.add(entry.src);
     if (entry.context?.src) sources.add(entry.context.src);
+    if (entry.overlay) sources.add(entry.overlay);
   }
   const modules = [...sources].filter((src) => !src.endsWith(".json"));
   const scenes = {};

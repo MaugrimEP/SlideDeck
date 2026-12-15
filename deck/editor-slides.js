@@ -59,6 +59,21 @@ export function createSlideOps({ onChange, stateOf }) {
     return answer;
   }
 
+  /**
+   * Copy of an entry for another place: a scene, or the layer of a slide in code, gets its own
+   * file (from `data` when given, read from disk otherwise). Returns the entry and the files made.
+   */
+  async function cloneEntry(entry, data = {}) {
+    const { src, overlay } = normalize(entry);
+    if (isScene(entry)) {
+      const answer = await post("__scene", { data: data.scene ?? (await readScene(src)), prefix: `${sceneName(src)}-copy` });
+      return { copy: typeof entry === "string" ? answer.src : { ...entry, src: answer.src }, created: [answer.src] };
+    }
+    if (!overlay) return { copy: structuredClone(entry), created: [] };
+    const answer = await post("__scene", { data: data.overlay ?? (await readScene(overlay)), prefix: `${stem(src)}-overlay` });
+    return { copy: { ...entry, overlay: answer.src }, created: [answer.src] };
+  }
+
   const readScene = async (src) => (await fetch(new URL(src, base), { cache: "no-store" })).json();
   const isScene = (entry) => normalize(entry).src.endsWith(".json");
 
@@ -105,15 +120,7 @@ export function createSlideOps({ onChange, stateOf }) {
     /** Copy placed after the slide: a new file for a scene, the same entry for code. */
     async duplicate(index) {
       const slides = raw();
-      const entry = slides[index];
-      let copy = structuredClone(entry);
-      let created = [];
-      if (isScene(entry)) {
-        const src = normalize(entry).src;
-        const answer = await post("__scene", { data: await readScene(src), prefix: `${sceneName(src)}-copy` });
-        copy = typeof entry === "string" ? answer.src : { ...entry, src: answer.src };
-        created = [answer.src];
-      }
+      const { copy, created } = await cloneEntry(slides[index]);
       const undo = await snapshot([], created);
       const origin = positions(slides.length);
       slides.splice(index + 1, 0, copy);
@@ -128,10 +135,12 @@ export function createSlideOps({ onChange, stateOf }) {
       const origin = positions(slides.length);
       origin.splice(index, 1);
       const [entry] = slides.splice(index, 1);
-      const src = normalize(entry).src;
-      const orphan = isScene(entry) && !slides.some((other) => normalize(other).src === src);
-      const undo = await snapshot(orphan ? [src] : []);
-      return commit(slides, { files: orphan ? { [src]: null } : {}, undo, focus: Math.min(index, slides.length - 1), message: "deleted", origin });
+      // Its scene or its layer goes with it, unless another entry uses the same file.
+      const { src, overlay } = normalize(entry);
+      const used = (file) => slides.some((other) => normalize(other).src === file || normalize(other).overlay === file);
+      const orphans = [isScene(entry) ? src : null, overlay].filter((file) => file && !used(file));
+      const undo = await snapshot(orphans);
+      return commit(slides, { files: Object.fromEntries(orphans.map((file) => [file, null])), undo, focus: Math.min(index, slides.length - 1), message: "deleted", origin });
     },
 
     /** Moves the slide at `from` so that it ends at position `to`. */
@@ -149,8 +158,9 @@ export function createSlideOps({ onChange, stateOf }) {
     /** Copies the slide to the editor's clipboard (a scene travels with its content). */
     async copy(index) {
       const entry = raw()[index];
-      const scene = isScene(entry) ? await readScene(normalize(entry).src) : null;
-      writeClipboard({ kind: "slide", path: location.pathname, entry, scene });
+      const { src, overlay } = normalize(entry);
+      const scene = isScene(entry) ? await readScene(src) : null;
+      writeClipboard({ kind: "slide", path: location.pathname, entry, scene, overlay: overlay ? await readScene(overlay) : null });
     },
 
     /** True when the clipboard holds a slide that can be pasted here. */
@@ -167,19 +177,21 @@ export function createSlideOps({ onChange, stateOf }) {
       const clip = readClipboard();
       if (clip?.kind !== "slide") return;
       const slides = raw();
-      let entry = structuredClone(clip.entry);
-      let created = [];
-      if (clip.scene) {
-        const name = sceneName(normalize(entry).src);
-        const answer = await post("__scene", { data: clip.scene, prefix: `${name}-copy` });
-        entry = typeof entry === "string" ? answer.src : { ...entry, src: answer.src };
-        created = [answer.src];
-      } else if (clip.path !== location.pathname) throw new Error("code-elsewhere");
+      if (!clip.scene && clip.path !== location.pathname) throw new Error("code-elsewhere");
+      const { copy: entry, created } = await cloneEntry(clip.entry, { scene: clip.scene, overlay: clip.overlay });
       const undo = await snapshot([], created);
       const origin = positions(slides.length);
       slides.splice(at, 0, entry);
       origin.splice(at, 0, -1);
       return commit(slides, { undo, focus: at, message: "pasted", origin });
+    },
+
+    /** The layer of the slide in code at `index` got its file: slides.json names it. */
+    async setOverlay(index, src) {
+      const data = manifest();
+      const entry = data.slides[index];
+      data.slides[index] = typeof entry === "string" ? { src: entry, overlay: src } : { ...entry, overlay: src };
+      await post("__slides", data);
     },
 
     /** Cut: copy, then delete. */
@@ -199,6 +211,15 @@ export function createSlideOps({ onChange, stateOf }) {
       const focus = Math.min(last.focus ?? currentIndex(), last.slides.length - 1);
       // The inverse of the operation: each restored slide comes from where it was moved to.
       const origin = last.origin ? positions(last.slides.length).map((i) => last.origin.indexOf(i)) : undefined;
+      // A layer drawn since then stays on its slide.
+      const now = raw();
+      if (origin) {
+        last.slides = last.slides.map((entry, i) => {
+          const layer = origin[i] >= 0 ? normalize(now[origin[i]]).overlay : null;
+          if (!layer || normalize(entry).overlay) return entry;
+          return typeof entry === "string" ? { src: entry, overlay: layer } : { ...entry, overlay: layer };
+        });
+      }
       return commit(last.slides, { files: last.files, focus, message: "undone", origin, restore: last.lost });
     },
 
@@ -209,6 +230,9 @@ export function createSlideOps({ onChange, stateOf }) {
     },
   };
 }
+
+/** File name without folder nor extension: `pages/plan.js` → `plan`. */
+const stem = (src) => src.split("/").pop().replace(/\.\w+$/, "");
 
 /** [0, 1, …, n − 1]: every slide stays where it is. */
 const positions = (n) => Array.from({ length: n }, (_, i) => i);

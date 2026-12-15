@@ -14,7 +14,9 @@
  * An entry is a path, or an object with:
  * - `src`: a module (its `export`, `default` by default) or a scene (`.json`, deck/scene.js);
  * - `args`: when present, the export is a factory called with them (`recap(0)`);
- * - `context`: HTML shown in the footer (see `section()`), or an export to call the same way.
+ * - `context`: HTML shown in the footer (see `section()`), or an export to call the same way;
+ * - `overlay`: for a slide in code, a scene file whose elements are drawn over it (written by
+ *   the visual editor, see `overlaid()` in deck/scene.js).
  *
  * Unlike the `import` list of `index.html`, this file can be rewritten by the visual editor.
  * In an HTML export, the manifest, the modules and the scenes are embedded in the page
@@ -22,7 +24,7 @@
  */
 import { gsap } from "gsap";
 import { section } from "./deck.js";
-import { sceneSlide } from "./scene.js";
+import { overlaid, sceneSlide } from "./scene.js";
 
 export const MANIFEST = "slides.json";
 let loaded = null;
@@ -56,7 +58,10 @@ export async function loadManifest(base = location.href) {
     entries.map(async (entry) => {
       try {
         const slide = await resolve(entry, load, base);
-        return entry.context === undefined ? slide : section(slide, await contextOf(entry.context, load));
+        if (entry.src.endsWith(".json")) return entry.context === undefined ? slide : section(slide, await contextOf(entry.context, load));
+        // A slide in code may carry a layer drawn in the editor (`overlay`, a scene file).
+        const placed = entry.context === undefined ? slide : section(slide, await contextOf(entry.context, load));
+        return overlaid(placed, entry.overlay ? await loadScene(entry.overlay, base) : null, base);
       } catch (error) {
         console.error(`slides.json: ${entry.src}`, error);
         return errorSlide(entry.src, error);
