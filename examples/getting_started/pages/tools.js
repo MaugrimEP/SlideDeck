@@ -3,12 +3,12 @@ import { pause } from "deck/deck.js";
 import { div, title } from "deck/components.js";
 
 const KEYS = [
+  ["i", "Editor", "add slides, write, draw shapes and formulas"],
   ["s", "Presenter view", "next step, notes, timer"],
   ["g", "Overview", "every slide at a glance"],
   ["p", "Pen", "draw over the slide, l for a laser"],
   ["e", "Edit mode", "annotate slides for your AI agent"],
   ["o", "Options", "export to HTML, PDF or GIF, shortcuts"],
-  ["h", "Home page", "edit, duplicate or delete this example"],
 ];
 const MONO = "ui-monospace, 'DejaVu Sans Mono', Menlo, monospace";
 
@@ -30,7 +30,7 @@ export default function tools(root) {
     return { tile, cap };
   });
   const next = div(root, "abs", {
-    x: 0, y: 860, w: 1920, html: "Your turn: <b>New presentation</b> on the home page, or duplicate this one.",
+    x: 0, y: 860, w: 1920, html: "Now start your own with <b>New presentation</b> on the home page (key h), or duplicate this one.",
     style: { textAlign: "center", fontSize: "36px" },
   });
 

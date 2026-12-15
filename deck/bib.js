@@ -48,7 +48,6 @@ export function setBibliography(data) {
 }
 
 export const bibliography = () => state;
-export const entryOf = (key) => state.byKey.get(key);
 /** True when the page can add references (served by tools/serve.py). */
 export const editable = () => state.served;
 

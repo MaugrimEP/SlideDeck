@@ -103,8 +103,6 @@ export function createSlideOps({ onChange, stateOf }) {
   }
 
   return {
-    /** False for a presentation that still lists its slides in index.html. */
-    available: Boolean(currentManifest()),
     layouts: Object.keys(LAYOUTS),
 
     /** New scene slide from a layout, inserted at `at`. */
@@ -221,12 +219,6 @@ export function createSlideOps({ onChange, stateOf }) {
         });
       }
       return commit(last.slides, { files: last.files, focus, message: "undone", origin, restore: last.lost });
-    },
-
-    /** Moves the slide list of index.html to slides.json, which makes the operations possible. */
-    async migrate() {
-      await post("__migrate", {});
-      location.reload();
     },
   };
 }

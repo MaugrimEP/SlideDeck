@@ -393,8 +393,6 @@ body.ed-near:not(.ed-on) .ed-reveal {
 .ed-tool:disabled { opacity: 0.35; cursor: default; }
 .ed-tool:disabled:hover { background: none !important; }
 .ed-tool.muted { opacity: 0.55; }
-.ed-caret { width: 20px; margin-left: -4px; }
-.ed-caret svg { width: 16px; height: 16px; }
 
 .ed-dropdown button:disabled { color: var(--u-faint) !important; cursor: default; }
 .ed-dropdown button:disabled:hover { background: none !important; }

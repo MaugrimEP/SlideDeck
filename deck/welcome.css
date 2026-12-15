@@ -48,8 +48,30 @@
   from { stroke-dashoffset: 240; }
 }
 
-.wl-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.wl-pills span { padding: 4px 12px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+
+/* page 3: the editor in miniature */
+.wl-editor { width: min(560px, 100%); height: auto; }
+.wl-rule { stroke: var(--line); stroke-width: 1.5; }
+.wl-tool { fill: none; stroke: var(--u-sketch-soft); stroke-width: 1.5; }
+.wl-tool.on { fill: var(--accent-soft); stroke: var(--accent); }
+.wl-thumb { fill: var(--u-bg); stroke: var(--u-sketch-soft); stroke-width: 1.5; animation: wl-fade 0.5s both; }
+.wl-thumb.on { stroke: var(--accent); stroke-width: 2.5; }
+.wl-slide { fill: var(--u-bg); stroke: var(--u-sketch-soft); stroke-width: 1.5; }
+.wl-title { stroke: var(--text); stroke-width: 5; stroke-linecap: round; }
+.wl-editor .wl-shape { fill-opacity: 0.25; stroke-width: 2.5; transform-box: fill-box; transform-origin: center; }
+.wl-editor .wl-shape.wl-a { stroke: var(--u-blue); animation-delay: 0.3s; }
+.wl-editor .wl-shape.wl-b { stroke: var(--u-green); animation-delay: 0.45s; }
+.wl-editor .wl-edge { fill: none; stroke-dasharray: 80; animation-delay: 0.4s; }
+.wl-select { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; animation: wl-fade 0.4s 0.8s both; }
+.wl-handle { fill: var(--u-bg); stroke-dasharray: none; }
+.wl-swatch { transform-box: fill-box; transform-origin: center; }
+.wl-swatch.wl-a { animation-delay: 0.9s; }
+.wl-swatch.wl-b { animation-delay: 0.95s; }
+.wl-swatch.wl-c { animation-delay: 1s; }
+
+@keyframes wl-fade {
+  from { opacity: 0; }
+}
 
 /* page 2 */
 .wl-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 18px 0; padding: 0; list-style: none; }
@@ -61,7 +83,7 @@
 .wl-tip { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--u-tint); color: var(--u-text-soft); font-size: 14px !important; }
 .wl-tip svg { margin-top: 2px; color: var(--accent); }
 
-/* page 3 */
+/* pages 3 and 4 */
 .wl-features { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 14px; }
 .wl-feature { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
 .wl-feature > div { display: flex; flex: 1; flex-direction: column; min-width: 0; }

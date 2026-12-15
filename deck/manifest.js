@@ -18,8 +18,7 @@
  * - `overlay`: for a slide in code, a scene file whose elements are drawn over it (written by
  *   the visual editor, see `overlaid()` in deck/scene.js).
  *
- * Unlike the `import` list of `index.html`, this file can be rewritten by the visual editor.
- * In an HTML export, the manifest, the modules and the scenes are embedded in the page
+ * The visual editor rewrites this file. In an HTML export, the manifest, the modules and the scenes are embedded in the page
  * (`window.__DECK_MANIFEST__`, `__DECK_MODULES__`, `__DECK_SCENES__`, see deck/export.js).
  */
 import { gsap } from "gsap";
@@ -29,7 +28,7 @@ import { overlaid, sceneSlide } from "./scene.js";
 export const MANIFEST = "slides.json";
 let loaded = null;
 
-/** The manifest the deck was started from, or null for a deck listed in `index.html`. */
+/** The manifest the deck was started from: `{ manifest, entries, base }`. */
 export function currentManifest() {
   return loaded;
 }

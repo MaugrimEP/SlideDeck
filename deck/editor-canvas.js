@@ -899,7 +899,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const response = await fetch(new URL("__asset", location.href), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: file.name || "image.png", data }),
+      body: JSON.stringify({ name: file.name, data }), // the server names an unnamed file
     });
     const answer = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(answer.error ?? response.status);

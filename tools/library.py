@@ -46,11 +46,11 @@ def read_meta(folder: Path) -> dict[str, Any]:
 
 
 def page_count(folder: Path) -> int:
-    """Number of slides: entries of slides.json, or the files of pages/ before it existed."""
+    """Number of slides: entries of slides.json."""
     try:
         return len(json.loads((folder / "slides.json").read_text()).get("slides", []))
     except (OSError, ValueError, AttributeError):
-        return len(list((folder / "pages").glob("*.js")))
+        return 0
 
 
 def title_of(folder: Path) -> str:

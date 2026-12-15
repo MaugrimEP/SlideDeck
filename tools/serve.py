@@ -24,7 +24,6 @@ from urllib.request import urlopen
 
 import bib
 import library
-import migrate
 import new
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +32,7 @@ POLL_SECONDS = 0.25
 PING_SECONDS = 15
 CODE_POLL_SECONDS = 1.0
 FEEDBACK = "feedback.json"
+MANIFEST = "slides.json"
 NOTES = "notes.json"
 VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
 JOBS: dict[str, dict[str, Any]] = {}
@@ -105,6 +105,18 @@ def check_manifest(data: Any) -> dict[str, Any]:
     if "footer" in data and not isinstance(data["footer"], list):
         raise ValueError("footer must be a list")
     return data
+
+
+def dump_manifest(manifest: dict[str, Any]) -> str:
+    """slides.json with one slide per line, easy to read and to diff."""
+    lines = ["{"]
+    if "footer" in manifest:
+        lines.append(f'  "footer": {json.dumps(manifest["footer"], ensure_ascii=False)},')
+    slides = [json.dumps(s, ensure_ascii=False) for s in manifest["slides"]]
+    lines.append('  "slides": [')
+    lines += [f"    {s}," for s in slides[:-1]] + ([f"    {slides[-1]}"] if slides else [])
+    lines += ["  ]", "}"]
+    return "\n".join(lines) + "\n"
 
 
 def free_scene(project: Path, prefix: str) -> str:
@@ -464,22 +476,18 @@ class DeckHandler(SimpleHTTPRequestHandler):
         send_json(self, {**result, **bib.payload(project)})
 
     def slides_post(self, project: Path, kind: str) -> None:
-        """Visual editor: slides.json (`__slides`), a scene (`__scene`) or the migration of an
-        older presentation (`__migrate`).
+        """Visual editor: slides.json (`__slides`), a scene (`__scene`) or an image (`__asset`).
 
         slides.json and the scenes are written silently, since the page that changed them reads
-        them again in place and tells the presenter window to reload. The migration rewrites
-        index.html and reloads every window. A scene sent without `src` is created under a free
+        them again in place and tells the presenter window to reload. A scene sent without `src` is created under a free
         name (`pages/slide-N.json`), returned in the answer, and `data: null` deletes one. An
         image (`__asset`) is saved in assets/, the same file only once.
         """
         try:
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if kind == "__slides":
-                write_silently(project / migrate.MANIFEST, migrate.dump(check_manifest(data)))
+                write_silently(project / MANIFEST, dump_manifest(check_manifest(data)))
                 answer: dict[str, Any] = {}
-            elif kind == "__migrate":
-                answer = {"slides": migrate.migrate_project(project)}
             elif kind == "__asset":
                 answer = {"src": save_asset(project, data.get("name"), data.get("data"))}
             else:
@@ -494,13 +502,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
                 )
                 write_silently(scene_file(project, src), content)
                 answer = {"src": src}
-        except (
-            ValueError,
-            AttributeError,
-            OSError,
-            migrate.MigrationError,
-            binascii.Error,
-        ) as error:
+        except (ValueError, AttributeError, OSError, binascii.Error) as error:
             send_json(self, {"error": str(error)}, 400)
             return
         send_json(self, answer)
@@ -537,7 +539,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
         if (project := project_folder(self.path, "__bib")) is not None:
             self.bib_post(project)
             return
-        for kind in ("__slides", "__scene", "__migrate", "__asset"):
+        for kind in ("__slides", "__scene", "__asset"):
             if (project := project_folder(self.path, kind)) is not None:
                 self.slides_post(project, kind)
                 return

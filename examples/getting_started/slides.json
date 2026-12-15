@@ -5,6 +5,7 @@
     "pages/timeline.js",
     "pages/pythagoras.js",
     "pages/sorting.js",
+    "pages/editor.json",
     "pages/tools.js"
   ]
 }

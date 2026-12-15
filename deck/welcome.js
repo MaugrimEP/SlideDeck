@@ -1,6 +1,6 @@
 /**
- * Welcome window of the home page: what SlideDeck is, how to use it, its features, and a
- * guided tour of the page that continues inside a presentation (tour-deck.js).
+ * Welcome window of the home page: what SlideDeck is, how to use it, its editor and its keys,
+ * and a guided tour of the page that continues inside a presentation (tour-deck.js).
  * It opens by itself on the first visit, then from the "?" button or the `?` key.
  */
 import { LANGUAGES, addStrings, keyLabel, lang, setLang, t } from "./i18n.js";
@@ -8,7 +8,7 @@ import { startTour } from "./tour.js";
 import { settings } from "./ui.js";
 
 const SEEN_KEY = "deck-home-welcome";
-const PAGES = 3;
+const PAGES = 4;
 const icon = (paths, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}">${paths}</svg>`;
 const key = (action) => `<kbd>${keyLabel(settings.shortcuts[action]?.[0] ?? "—")}</kbd>`;
 const PLAY = '<path d="M8 5.5v13l10-6.5Z" style="fill: currentColor"/>';
@@ -24,21 +24,31 @@ addStrings({
     "welcome.p1.title": "Welcome to SlideDeck",
     "welcome.p1.body":
       "SlideDeck makes <b>animated scientific presentations</b> in plain HTML, SVG and JavaScript. The goal is to build these slides step by step while making use of animations (matrices that fill in, formulas that appear at the right moment, etc.).",
-    "welcome.p1.more": "Each slide is a small JavaScript file. Save it and the slide reloads on the same step.",
-    "welcome.pill1": "No build step",
-    "welcome.pill2": "LaTeX formulas",
-    "welcome.pill3": "Step-by-step animation",
-    "welcome.pill4": "Made for AI agents",
+    "welcome.p1.more": "Draw a slide in the editor, or write it in JavaScript, yourself or with an AI agent. Every change shows at once, on the same step.",
     "welcome.p2.title": "How it works",
     "welcome.p2.create": "Create",
     "welcome.p2.createBody": "Click <b>New presentation</b> and pick one of the templates. A folder appears in <code>presentations/&lt;year&gt;/</code>.",
-    "welcome.p2.write": "Write",
-    "welcome.p2.writeBody": "One slide is one file in <code>pages/</code>. Write it yourself or ask an AI agent, guided by <code>AGENTS.md</code>. The preview reloads at each save.",
+    "welcome.p2.write": "Build",
+    "welcome.p2.writeBody": "Draw the slides in the editor, or write them in code in <code>pages/</code>, yourself or with an AI agent guided by <code>AGENTS.md</code>.",
     "welcome.p2.present": "Present",
     "welcome.p2.presentBody": "Open the presentation and move forward with the arrows. Draw, point, show your notes, then export to HTML, PDF or GIF.",
     "welcome.p2.tip": "This page runs thanks to <code>python3 tools/serve.py</code>: keep it running while you work.",
+    "welcome.ed.title": "The slide editor",
+    "welcome.ed.body": "Press <kbd>{key}</kbd> in a presentation to edit it as in Google Slides. Slides written in code stay intact, and you can still draw over them.",
+    "welcome.ed.slides": "Slides",
+    "welcome.ed.slidesBody": "add, duplicate and drag them in the film strip",
+    "welcome.ed.text": "Text and formulas",
+    "welcome.ed.textBody": "write in place, LaTeX between $ signs",
+    "welcome.ed.shapes": "Shapes, images and tables",
+    "welcome.ed.shapesBody": "draw, align with the guides, crop",
+    "welcome.ed.steps": "Step by step",
+    "welcome.ed.stepsBody": "the step and the effect of each element",
     "welcome.p3.title": "Inside a presentation",
-    "welcome.p3.body": "The objective is to use shortcut, so nothing clutters the slides.",
+    "welcome.p3.body": "Every tool is one key away, so nothing clutters the slides while you present.",
+    "welcome.f.editor": "Editor",
+    "welcome.f.editorBody": "edit the slides",
+    "welcome.f.bib": "Bibliography",
+    "welcome.f.bibBody": "cite works from a shared .bib",
     "welcome.f.nav": "Step by step",
     "welcome.f.navBody": "forward and back",
     "welcome.f.overview": "Overview",
@@ -73,7 +83,7 @@ addStrings({
     "tour.home.help.title": "Help is here",
     "tour.home.help.body": "<p>This button opens the welcome window and the tour again, at any time.</p>",
     "tour.home.next.title": "Now, inside a presentation",
-    "tour.home.next.body": "<p>The tour continues in <b>{title}</b>, with the keys to present, draw and export.</p>",
+    "tour.home.next.body": "<p>The tour continues in <b>{title}</b>, with the keys to present, draw, export and edit.</p>",
     "tour.home.open": "Continue",
     "tour.home.end.title": "You are ready",
     "tour.home.end.body": "<p>Create your first presentation with <b>New presentation</b>, then press <kbd>?</kbd> on this page to replay the tour.</p>",
@@ -88,21 +98,31 @@ addStrings({
     "welcome.p1.title": "Bienvenue dans SlideDeck",
     "welcome.p1.body":
       "SlideDeck crée des <b>présentations scientifiques animées</b> en HTML, SVG et JavaScript. L'objectif est de construire ces slides étape par étape tout en bénéficiant d'animations (matrices qui se remplissent, formules qui apparaissent au bon moment...).",
-    "welcome.p1.more": "Chaque slide est un petit fichier JavaScript. Enregistrez-le et la slide se recharge sur la même étape.",
-    "welcome.pill1": "Sans compilation",
-    "welcome.pill2": "Formules LaTeX",
-    "welcome.pill3": "Animation pas à pas",
-    "welcome.pill4": "Pensé pour les agents IA",
+    "welcome.p1.more": "Dessinez une slide dans l'éditeur, ou écrivez-la en JavaScript, vous-même ou avec un agent IA. Chaque modification s'affiche aussitôt, sur la même étape.",
     "welcome.p2.title": "Comment ça marche",
     "welcome.p2.create": "Créer",
     "welcome.p2.createBody": "Cliquez sur <b>Nouvelle présentation</b> et choisissez un modèle. Un dossier apparaît dans <code>presentations/&lt;année&gt;/</code>.",
-    "welcome.p2.write": "Écrire",
-    "welcome.p2.writeBody": "Une slide est un fichier dans <code>pages/</code>. Écrivez-la vous-même ou demandez à un agent IA, guidé par <code>AGENTS.md</code>. L'aperçu se recharge à chaque sauvegarde.",
+    "welcome.p2.write": "Construire",
+    "welcome.p2.writeBody": "Dessinez les slides dans l'éditeur, ou écrivez-les en code dans <code>pages/</code>, vous-même ou avec un agent IA guidé par <code>AGENTS.md</code>.",
     "welcome.p2.present": "Présenter",
     "welcome.p2.presentBody": "Ouvrez la présentation et avancez avec les flèches. Dessinez, pointez, affichez vos notes, puis exportez en HTML, PDF ou GIF.",
-    "welcome.p2.tip": "Cette page tourne grace à <code>python3 tools/serve.py</code> : laissez-le tourner pendant que vous travaillez.",
+    "welcome.p2.tip": "Cette page tourne grâce à <code>python3 tools/serve.py</code> : laissez-le tourner pendant que vous travaillez.",
+    "welcome.ed.title": "L'éditeur de slides",
+    "welcome.ed.body": "Appuyez sur <kbd>{key}</kbd> dans une présentation pour la modifier comme dans Google Slides. Les slides écrites en code restent intactes, et vous pouvez quand même dessiner par-dessus.",
+    "welcome.ed.slides": "Slides",
+    "welcome.ed.slidesBody": "les ajouter, les dupliquer, les glisser dans le bandeau",
+    "welcome.ed.text": "Texte et formules",
+    "welcome.ed.textBody": "écrire sur place, du LaTeX entre $",
+    "welcome.ed.shapes": "Formes, images et tableaux",
+    "welcome.ed.shapesBody": "dessiner, aligner avec les repères, recadrer",
+    "welcome.ed.steps": "Pas à pas",
+    "welcome.ed.stepsBody": "l'étape et l'effet de chaque élément",
     "welcome.p3.title": "Dans une présentation",
-    "welcome.p3.body": "L'objectif est d'utiliser des raccourcis afin que rien n'encombre les slides.",
+    "welcome.p3.body": "Chaque outil est à une touche, et rien n'encombre les slides pendant l'exposé.",
+    "welcome.f.editor": "Éditeur",
+    "welcome.f.editorBody": "modifier les slides",
+    "welcome.f.bib": "Bibliographie",
+    "welcome.f.bibBody": "citer depuis un .bib commun",
     "welcome.f.nav": "Pas à pas",
     "welcome.f.navBody": "avancer et revenir",
     "welcome.f.overview": "Vue d'ensemble",
@@ -137,7 +157,7 @@ addStrings({
     "tour.home.help.title": "L'aide est ici",
     "tour.home.help.body": "<p>Ce bouton rouvre la fenêtre d'accueil et le tutoriel, à tout moment.</p>",
     "tour.home.next.title": "Maintenant, dans une présentation",
-    "tour.home.next.body": "<p>Le tutoriel continue dans <b>{title}</b>, avec les touches pour présenter, dessiner et exporter.</p>",
+    "tour.home.next.body": "<p>Le tutoriel continue dans <b>{title}</b>, avec les touches pour présenter, dessiner, exporter et modifier.</p>",
     "tour.home.open": "Continuer",
     "tour.home.end.title": "Vous êtes prêt",
     "tour.home.end.body": "<p>Créez votre première présentation avec <b>Nouvelle présentation</b>, puis appuyez sur <kbd>?</kbd> sur cette page pour rejouer le tutoriel.</p>",
@@ -152,6 +172,27 @@ const LOGO = `
     <circle cx="150" cy="44" r="15" class="wl-b" />
     <circle cx="140" cy="108" r="11" class="wl-c" />
     <path d="M176 22h18M176 30h12" class="wl-ink" />
+  </svg>`;
+
+// The editor in miniature: menus and tools, the film strip, a slide with a selected shape and
+// the format panel.
+const EDITOR = `
+  <svg viewBox="0 0 560 210" class="wl-art wl-editor" aria-hidden="true">
+    <rect x="8" y="8" width="544" height="194" rx="12" class="wl-frame" />
+    <path d="M24 22h22M56 22h18M84 22h20M114 22h18" class="wl-ink" />
+    <path d="M8 62h544" class="wl-rule" />
+    ${[0, 1, 2, 3, 4, 5, 6].map((i) => `<rect x="${24 + i * 20}" y="38" width="13" height="13" rx="3" class="wl-tool${i === 2 ? " on" : ""}" />`).join("")}
+    ${[0, 1, 2, 3].map((i) => `<rect x="22" y="${74 + i * 31}" width="62" height="24" rx="4" class="wl-thumb${i === 1 ? " on" : ""}" style="animation-delay: ${0.1 + i * 0.06}s" />`).join("")}
+    <rect x="104" y="74" width="330" height="118" rx="6" class="wl-slide" />
+    <path d="M126 94h110" class="wl-title" />
+    <rect x="130" y="114" width="96" height="56" rx="9" class="wl-shape wl-a" />
+    <path d="M234 142h44m-9-7 9 7-9 7" class="wl-edge" />
+    <ellipse cx="334" cy="142" rx="44" ry="26" class="wl-shape wl-b" />
+    <g class="wl-select"><rect x="288" y="114" width="92" height="56" />${[[288, 114], [380, 114], [288, 170], [380, 170]].map(([x, y]) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" class="wl-handle" />`).join("")}</g>
+    <path d="M454 82h56M454 104h80M454 122h80M454 140h52" class="wl-ink" />
+    <rect x="454" y="156" width="22" height="16" rx="4" class="wl-swatch wl-a" />
+    <rect x="482" y="156" width="22" height="16" rx="4" class="wl-swatch wl-b" />
+    <rect x="510" y="156" width="22" height="16" rx="4" class="wl-swatch wl-c" />
   </svg>`;
 
 /**
@@ -188,12 +229,29 @@ export function setupWelcome(home) {
             .join("")}
         </ol>
         <p class="wl-tip">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', 18)}<span>${t("welcome.p2.tip")}</span></p>`;
+    if (page === 2)
+      return `
+        <div class="wl-hero">${EDITOR}</div>
+        <h2>${t("welcome.ed.title")}</h2>
+        <p class="wl-muted">${t("welcome.ed.body", { key: keyLabel(settings.shortcuts.editor?.[0] ?? "—") })}</p>
+        <div class="wl-features">
+          ${[
+            ["slides", '<rect x="3" y="4" width="7" height="5" rx="1"/><rect x="3" y="11" width="7" height="5" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1.5"/>'],
+            ["text", '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'],
+            ["shapes", '<rect x="3" y="4" width="10" height="8" rx="2"/><circle cx="16" cy="16" r="5"/>'],
+            ["steps", '<path d="M4 18h5v-5h5V8h6"/>'],
+          ]
+            .map(([id, paths]) => `<div class="wl-feature"><span class="wl-icon">${icon(paths)}</span><div><b>${t(`welcome.ed.${id}`)}</b><small>${t(`welcome.ed.${id}Body`)}</small></div></div>`)
+            .join("")}
+        </div>`;
     const features = [
+      ["editor", key("editor"), '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M8 9h13"/>'],
       ["nav", `${key("prev")} ${key("next")}`, '<path d="M5 12h14M13 6l6 6-6 6"/>'],
       ["overview", key("overview"), '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'],
       ["presenter", key("presenter"), '<rect x="3" y="5" width="12" height="9" rx="1.5"/><rect x="17" y="8" width="4" height="6" rx="1"/><path d="M5 18h14"/>'],
       ["pen", `${key("pen")} ${key("laser")}`, '<path d="m4 20 4-1 11-11-3-3L5 16l-1 4Z"/>'],
       ["edit", key("edit"), '<ellipse cx="12" cy="12" rx="8" ry="6"/><path d="M17 17l3 3"/>'],
+      ["bib", key("bib"), '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3Z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>'],
       ["options", key("options"), '<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/>'],
     ];
     return `

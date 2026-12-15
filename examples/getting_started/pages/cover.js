@@ -5,7 +5,7 @@ import { cover } from "deck/components.js";
 /** Title page: its look comes from the theme (deck/themes/). */
 export default function title(root) {
   const page = cover(root, {
-    title: "SlideDeck in five slides",
+    title: "SlideDeck in six slides",
     subtitle: "Animated presentations in plain HTML, SVG and JavaScript",
     author: "A short tour of what the tool can do",
     institute: "Press → or Space to move to the next step",

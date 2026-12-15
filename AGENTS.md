@@ -6,7 +6,8 @@ code et rapidité d'itération. Ces règles s'appliquent à Claude Code, Codex e
 
 ## 1. Avant de coder
 
-1. Lire le `README.md` de la présentation, puis `deck/components.js` et `deck/theme.css`.
+1. Lire le `README.md` de la présentation, puis `deck/components.js` et `deck/theme.css`
+   (et `docs/` pour le détail d'une fonctionnalité de l'outil).
 2. Comprendre l'idée à communiquer, le public et la durée visée.
 3. Découper en étapes visuelles : une étape = une idée, pas une phrase.
 4. Modifier le minimum nécessaire, sans toucher aux autres présentations.
@@ -15,21 +16,19 @@ code et rapidité d'itération. Ces règles s'appliquent à Claude Code, Codex e
 
 ```text
 SlideDeck/
-├── deck/                 # moteur partagé : deck.js, components.js, theme.css, themes/*.css (modèles),
-│                         # review.js (mode Édition),
-│                         # options.js (touche o : export HTML/GIF, raccourcis), pen.js (stylo), export.js, ui.js,
-│                         # home.* (page d'accueil de serve.py : liste, tags, archives),
-│                         # welcome.* (fenêtre d'accueil), tour.* + tour-deck.js (tutoriel guidé),
-│                         # presenter.js + notes.js (touche s), overview.js (g), laser.js (l), print.js (PDF), mount.js,
-│                         # i18n.js (langue de l'interface : anglais par défaut, français),
-│                         # bib.js + bibliography.js (citations, fenêtre b), home-bib.js (vue Bibliographie),
-│                         # ui.css (couleurs de l'interface, mode clair et sombre),
-│                         # manifest.js (lecture de slides.json), scene.js (slides décrites en JSON),
-│                         # editor.* (interface d'édition autour de la scène, touche i),
-│                         # editor-slides.js (ajouter, dupliquer, supprimer, déplacer des slides),
-│                         # editor-canvas.js (sélectionner, déplacer, redimensionner, dessiner des éléments),
-│                         # editor-colors.js (palette : thème, couleurs fréquentes et récentes)
-├── tools/                # serve.py (aperçu + accueil), slidedeck (lanceur, --install), tray.py (icône de la barre du haut), library.py (accueil), capture.py (storyboard), review.py (retours), gif.py (export GIF), bib.py (bibliographie), new.py, migrate.py (index.html → slides.json)
+├── deck/                 # moteur partagé, sans compilation
+│   ├── deck.js, manifest.js, mount.js     navigation, lecture de slides.json, rendu d'une slide
+│   ├── components.js, theme.css, themes/  composants des slides et modèles (madrid, forest…)
+│   ├── scene.js                           slides décrites en JSON
+│   ├── editor*.js, editor.css             éditeur visuel (touche i) : slides, canevas, couleurs
+│   ├── presenter.js, notes.js, overview.js, pen.js, laser.js, review.js   outils de l'orateur
+│   ├── options.js, export.js, print.js    options (touche o), export HTML, PDF
+│   ├── bib.js, bibliography.js            citations et fenêtre b
+│   ├── home.*, home-bib.js, welcome.*, tour*.js   accueil, fenêtre de bienvenue, tutoriel
+│   └── ui.js, ui.css, i18n.js             réglages, couleurs et langue de l'interface
+├── tools/                # serve.py (aperçu, accueil, écritures de l'éditeur), slidedeck + tray.py (lanceur),
+│                         # library.py, new.py, capture.py, review.py, gif.py, bib.py
+├── docs/                 # documentation détaillée (éditeur, slides, présentation, agents, installation)
 ├── templates/presentation/
 ├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)
 └── presentations/        # ignoré par Git (dépôt privé à part)
@@ -54,11 +53,10 @@ SlideDeck/
   `startDeck()`. Ajouter une slide, c'est créer son fichier dans `pages/` puis ajouter une entrée
   au manifeste. Une entrée est un chemin (`"pages/cover.js"`), ou un objet quand il faut un export
   nommé (`"export": "recap"`), une fabrique appelée avec des arguments (`"args": [1]`) ou un
-  contexte de pied de page (`"context": { "src": "helpers.js", "export": "where", "args": [1] }`),
-  ce qui remplace `section()`. Une présentation plus ancienne qui liste encore ses slides dans
-  `index.html` se migre avec `python3 tools/migrate.py <présentation>`. L'utilisateur peut aussi
-  réorganiser les slides dans l'éditeur, qui réécrit `slides.json` et crée les nouvelles slides en
-  scènes `pages/slide-N.json`. Relire donc le manifeste avant de le modifier.
+  contexte de pied de page (`"context": { "src": "helpers.js", "export": "where", "args": [1] }`).
+  L'utilisateur réorganise aussi les slides dans l'éditeur, qui réécrit `slides.json` et crée
+  les nouvelles slides en scènes `pages/slide-N.json`. Relire donc le manifeste avant de le
+  modifier.
 - Une slide en code peut porter un **calque** dessiné dans l'éditeur (`"overlay":
   "pages/plan-overlay-1.json"`), une scène dont les éléments se posent par-dessus et apparaissent
   dans les étapes du code (`step` = numéro d'étape de la slide). Garder ce champ et ce fichier
@@ -196,7 +194,7 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 
 1. Lancer l'aperçu : `python3 tools/serve.py presentations/<année>/<nom>`.
    Chaque sauvegarde recharge la page sur la même étape.
-2. Modifier une slide dans `pages/`.
+2. Modifier une slide dans `pages/` (code `.js` ou scène `.json`).
 3. Inspecter : `.venv/bin/python tools/capture.py presentations/<année>/<nom> [--slide N]`,
    puis ouvrir **uniquement** `.inspection/storyboard.jpg` et lire `report.json`
    (erreurs console, éléments hors cadre). `--frames 2` ajoute des images en cours
@@ -205,7 +203,8 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 
 ## 7. Retours de l'utilisateur (mode Édition)
 
-L'utilisateur annote les slides dans le navigateur (touche `e`) : zones entourées au feutre,
+À ne pas confondre avec l'éditeur visuel (touche `i`). L'utilisateur annote les slides dans le
+navigateur (touche `e`) : zones entourées au feutre,
 notes ponctuelles, note générale par slide. Tout est dans `<présentation>/feedback.json`.
 
 1. `.venv/bin/python tools/review.py presentations/<année>/<nom>` : affiche le résumé
@@ -223,7 +222,8 @@ notes ponctuelles, note générale par slide. Tout est dans `<présentation>/fee
 
 - Le storyboard a été **réellement inspecté** et `report.json` ne signale ni erreur ni hors-cadre.
 - Chaque étape a un début, une fin et un temps d'observation pertinent.
-- Si `deck/` change, recapturer au moins une autre présentation qui l'utilise.
+- Si `deck/` change, recapturer au moins une autre présentation qui l'utilise, et mettre à
+  jour la page de `docs/` concernée si le comportement visible change.
 - Python : `ruff format .` et `ruff check .`.
 - Mettre à jour le `README.md` de la présentation si son contenu ou ses commandes changent.
 - Résumer : fichiers modifiés, captures vérifiées, limites éventuelles.

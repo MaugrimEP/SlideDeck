@@ -115,8 +115,6 @@ addStrings({
     "ed.layout.title": "Title only",
     "ed.layout.section": "Section header",
     "ed.layout.blank": "Blank",
-    "ed.migrate": "Allow adding and moving slides…",
-    "ed.migrateConfirm": "The list of slides moves from index.html to a slides.json file, which the editor can change. The presentation then needs this version of SlideDeck to open. Continue?",
     "ed.toast.added": "Slide added",
     "ed.toast.duplicated": "Slide duplicated",
     "ed.toast.deleted": "Slide deleted",
@@ -289,8 +287,6 @@ addStrings({
     "ed.layout.title": "Titre seul",
     "ed.layout.section": "Titre de partie",
     "ed.layout.blank": "Vide",
-    "ed.migrate": "Permettre d'ajouter et de déplacer les slides…",
-    "ed.migrateConfirm": "La liste des slides passe de index.html à un fichier slides.json, que l'éditeur peut modifier. La présentation demande ensuite cette version de SlideDeck pour s'ouvrir. Continuer ?",
     "ed.toast.added": "Slide ajoutée",
     "ed.toast.duplicated": "Slide dupliquée",
     "ed.toast.deleted": "Slide supprimée",
@@ -620,7 +616,6 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
 
   // ---------- menus ----------
 
-  const canEdit = ops.available;
   const last = () => slides.length - 1;
   const MENUS = {
     file: () => [
@@ -639,7 +634,6 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       { label: "ed.fullscreen", key: "fullscreen", run: actions.fullscreen },
     ],
     slide: () => [
-      ...(canEdit ? [] : [{ label: "ed.migrate", run: migrate }, "-"]),
       ...slideItems(state.index),
       "-",
       { label: "ed.prevSlide", run: () => step(-1) },
@@ -656,22 +650,22 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     // Right click on the slide being edited.
     element: () => [...canvas.menuItems(), "-", { label: "ed.formatOptions", run: () => setPanel(true) }],
     // Right click on a thumbnail.
-    context: () => [...(canEdit ? [] : [{ label: "ed.migrate", run: migrate }, "-"]), ...slideItems(state.index)],
+    context: () => slideItems(state.index),
   };
 
   /** Operations on the slide at `i`, shared by the Slide menu and the right click. */
   function slideItems(i) {
     return [
-      { label: "ed.new", shortcut: "Ctrl+m", run: () => run(() => ops.add(DEFAULT_LAYOUT, i + 1)), disabled: !canEdit },
-      { label: "ed.newLayout", run: (at) => openMenu("layouts", at), disabled: !canEdit },
-      { label: "ed.duplicate", shortcut: "Ctrl+d", run: () => run(() => ops.duplicate(i)), disabled: !canEdit },
-      { label: "ed.cutSlide", shortcut: "Ctrl+x", run: () => run(() => ops.cut(i)), disabled: !canEdit || slides.length < 2 },
-      { label: "ed.copySlide", shortcut: "Ctrl+c", run: () => copySlide(i), disabled: !canEdit },
-      { label: "ed.pasteSlide", shortcut: "Ctrl+v", run: () => pasteSlide(i + 1), disabled: !canEdit || !ops.canPaste() },
-      { label: "ed.delete", shortcut: "Delete", run: () => run(() => ops.remove(i)), disabled: !canEdit || slides.length < 2 },
+      { label: "ed.new", shortcut: "Ctrl+m", run: () => run(() => ops.add(DEFAULT_LAYOUT, i + 1)) },
+      { label: "ed.newLayout", run: (at) => openMenu("layouts", at) },
+      { label: "ed.duplicate", shortcut: "Ctrl+d", run: () => run(() => ops.duplicate(i)) },
+      { label: "ed.cutSlide", shortcut: "Ctrl+x", run: () => run(() => ops.cut(i)), disabled: slides.length < 2 },
+      { label: "ed.copySlide", shortcut: "Ctrl+c", run: () => copySlide(i) },
+      { label: "ed.pasteSlide", shortcut: "Ctrl+v", run: () => pasteSlide(i + 1), disabled: !ops.canPaste() },
+      { label: "ed.delete", shortcut: "Delete", run: () => run(() => ops.remove(i)), disabled: slides.length < 2 },
       "-",
-      { label: "ed.moveUp", shortcut: "Ctrl+ArrowUp", run: () => run(() => ops.move(i, i - 1)), disabled: !canEdit || i === 0 },
-      { label: "ed.moveDown", shortcut: "Ctrl+ArrowDown", run: () => run(() => ops.move(i, i + 1)), disabled: !canEdit || i === last() },
+      { label: "ed.moveUp", shortcut: "Ctrl+ArrowUp", run: () => run(() => ops.move(i, i - 1)), disabled: i === 0 },
+      { label: "ed.moveDown", shortcut: "Ctrl+ArrowDown", run: () => run(() => ops.move(i, i + 1)), disabled: i === last() },
       "-",
       { label: isHidden(i) ? "ed.show" : "ed.hide", run: () => hide(i) },
     ];
@@ -775,7 +769,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   marker.className = "ed-drop";
   film.addEventListener("pointerdown", (event) => {
     const frame = event.target.closest(".ed-frame");
-    if (!frame || event.button !== 0 || !canEdit || event.target.closest(".ed-eye")) return;
+    if (!frame || event.button !== 0 || event.target.closest(".ed-eye")) return;
     drag = { from: Number(frame.dataset.index), x: event.clientX, y: event.clientY, on: false, to: null };
   });
   addEventListener("pointermove", (event) => {
@@ -949,10 +943,6 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     run(() => ops.paste(at));
   }
 
-  function migrate() {
-    if (confirm(t("ed.migrateConfirm"))) run(() => ops.migrate());
-  }
-
   function showToast(message, withUndo = false) {
     const toast = root.querySelector(".ed-toast");
     toast.innerHTML = `<span>${escape(message)}</span>${withUndo ? `<button data-act="undo">${t("ed.undo")}</button>` : ""}`;
@@ -1047,7 +1037,6 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     });
     canvas.sync(state.active && !previewing);
     renderFormat(editable);
-    root.querySelectorAll("[data-op]").forEach((button) => button.classList.toggle("muted", !canEdit));
     if (!state.active) return;
     frames.forEach((frame, i) => frame.classList.toggle("current", i === state.index));
     if (!observed) frames.forEach((frame) => observer.observe(frame)), (observed = true);
@@ -1312,7 +1301,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       if (busy) return false;
       if (ctrl && key === "z" && !event.shiftKey) return undo(), true;
       // After a click in the film strip, the keys act on slides, as in Google Slides.
-      if (filmFocus && canEdit) {
+      if (filmFocus) {
         if (ctrl && key === "c") return copySlide(i), true;
         if (ctrl && key === "x" && slides.length > 1) return run(() => ops.cut(i)), true;
         if (ctrl && key === "v") return pasteSlide(i + 1), true;
@@ -1326,7 +1315,6 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       }
       // Ctrl+A never selects the text of the page around the slides.
       if (ctrl && key === "a") return true;
-      if (!canEdit) return false;
       if (ctrl && key === "m") return run(() => ops.add(DEFAULT_LAYOUT, i + 1)), true;
       // A slide on the clipboard is pasted after the current one, wherever the focus is.
       if (ctrl && key === "v" && ops.canPaste()) return pasteSlide(i + 1), true;

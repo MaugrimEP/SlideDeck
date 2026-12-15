@@ -1,0 +1,35 @@
+{
+  "elements": [
+    { "id": "title", "type": "text", "role": "title", "html": "A slide drawn in the editor" },
+    {
+      "id": "intro", "type": "text", "x": 160, "y": 230, "w": 1600, "size": 36, "align": "center",
+      "color": "ink-soft",
+      "html": "This one is not code. Press <b>i</b>, click a shape and move it, resize it or change its colour."
+    },
+    {
+      "id": "write", "type": "rect", "x": 160, "y": 400, "w": 460, "h": 320, "radius": 24,
+      "fill": "blue-fill", "stroke": "blue", "size": 38,
+      "html": "<b>Write</b><br><span class=\"fs\" style=\"font-size: 32px\">text and formulas</span><br>$e^{i\\pi} + 1 = 0$",
+      "step": 2, "enter": "pop"
+    },
+    { "id": "arrow1", "type": "arrow", "x1": 640, "y1": 560, "x2": 710, "y2": 560, "stroke": "ink-soft", "step": 3 },
+    {
+      "id": "draw", "type": "ellipse", "x": 730, "y": 400, "w": 460, "h": 320,
+      "fill": "green-fill", "stroke": "green", "size": 38,
+      "html": "<b>Draw</b><br><span class=\"fs\" style=\"font-size: 32px\">shapes, arrows, images</span>",
+      "step": 3, "enter": "pop"
+    },
+    { "id": "arrow2", "type": "arrow", "x1": 1210, "y1": 560, "x2": 1280, "y2": 560, "stroke": "ink-soft", "step": 4 },
+    {
+      "id": "animate", "type": "rect", "x": 1300, "y": 400, "w": 460, "h": 320, "radius": 24,
+      "fill": "red-fill", "stroke": "red", "size": 38, "dash": "dashed",
+      "html": "<b>Animate</b><br><span class=\"fs\" style=\"font-size: 32px\">a step and an effect for each element</span>",
+      "step": 4, "enter": "pop"
+    },
+    {
+      "id": "saved", "type": "text", "x": 160, "y": 800, "w": 1600, "size": 32, "align": "center",
+      "html": "Each change is saved to <i>pages/editor.json</i>, which an AI agent can also write.",
+      "step": 5, "enter": "fade"
+    }
+  ]
+}

@@ -80,7 +80,8 @@ export async function exportHtml({ slides, onProgress = () => {} }) {
     `window.__DECK_NOTES__ = ${safe(notes)};`,
     `window.__DECK_HIDDEN__ = ${safe(hidden)};`,
     `window.__DECK_BIB__ = ${safe({ file, project, cited, usage: {}, entries: entries.filter((e) => cited.includes(e.key)) })};`,
-    ...(embedded ? [`window.__DECK_MANIFEST__ = ${safe(embedded.manifest)};`, `window.__DECK_SCENES__ = ${safe(embedded.scenes)};`] : []),
+    `window.__DECK_MANIFEST__ = ${safe(embedded.manifest)};`,
+    `window.__DECK_SCENES__ = ${safe(embedded.scenes)};`,
   ].join("\n");
   page.head.prepend(flag);
 
@@ -90,14 +91,13 @@ export async function exportHtml({ slides, onProgress = () => {} }) {
 }
 
 /**
- * A deck read from slides.json loads its slides with dynamic imports, which the bundle cannot
- * follow. A module script placed before the page's own imports them statically and hands them
- * to deck/manifest.js (`window.__DECK_MODULES__`), while the manifest and the scenes, with
- * their images inlined, travel as data. Returns null for a deck listed in index.html.
+ * The deck loads its slides with dynamic imports, which the bundle cannot follow. A module
+ * script placed before the page's own imports them statically and hands them to
+ * deck/manifest.js (`window.__DECK_MODULES__`), while the manifest and the scenes, with
+ * their images inlined, travel as data.
  */
 async function embedManifest(page, warnings) {
   const loaded = currentManifest();
-  if (!loaded) return null;
   const sources = new Set();
   for (const entry of loaded.entries) {
     sources.add(entry.src);
