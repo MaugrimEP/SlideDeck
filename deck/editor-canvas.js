@@ -778,6 +778,9 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const words = range.extractContents();
     words.querySelectorAll("span").forEach((span) => unstyle(span, prop));
     const span = document.createElement("span");
+    // Ink is the default colour (no value): words in a box of another colour still need it.
+    const box = state.editing && byId(state.editing.id)?.color;
+    if (prop === "color" && value === undefined && box && box !== "ink") value = "ink";
     // A colour of the theme is a class, any other colour a `cc` span with its value.
     if (prop === "color" && value && !value.startsWith("#")) span.className = `c-${value}`;
     if (prop === "color" && value?.startsWith("#")) (span.className = "cc"), (span.style.color = value);
