@@ -389,8 +389,10 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
 
   // ---------- opening and keys ----------
 
-  function toggle(on = !state.open) {
+  /** Opens or closes the window, on `tab` when given (the editor's File → Export). */
+  function toggle(on = !state.open, tab = null) {
     state.open = on;
+    if (tab && tabs.includes(tab)) state.tab = tab;
     state.capture = null;
     root.classList.toggle("open", on);
     if (on) {

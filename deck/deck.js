@@ -1,6 +1,7 @@
 import { gsap } from "gsap";
 import { loadBibliography } from "./bib.js";
 import { createBibliography } from "./bibliography.js";
+import { createEditor } from "./editor.js";
 import { createLaser } from "./laser.js";
 import { loadManifest } from "./manifest.js";
 import { mountSlide, renderFooter, setPage, setTotal } from "./mount.js";
@@ -39,6 +40,7 @@ export function section(slide, html) {
   const wrapped = (root) => slide(root);
   wrapped.context = html;
   wrapped.slideName = slide.slideName ?? slide.name;
+  wrapped.scene = slide.scene;
   return wrapped;
 }
 
@@ -81,8 +83,9 @@ export async function startDeck(list, config = {}) {
   const review = createReview(stage, {
     names,
     goto: (index, step) => show(index, step, false),
-    onLayout: () => fit(),
+    onLayout: () => (editor ? editor.relayout() : fit()),
   });
+  let editor = null;
   const pen = createPen(stage, { onChange: (message) => presenter.pen(message) });
   const printPdf = async ({ picked, perStep, onProgress }) =>
     (await import("./print.js")).printSlides({ slides, numbers, footer, picked, perStep, onProgress });
@@ -95,10 +98,14 @@ export async function startDeck(list, config = {}) {
     onPick: (index) => go(index, 0, false),
     isHidden: (index) => notes.isHidden(index),
     onHide: (index, on) => {
-      notes.setHidden(index, on);
-      presenter.hidden(notes.hiddenKeys());
+      hideSlide(index, on);
+      editor?.refreshHidden();
     },
   });
+  function hideSlide(index, on) {
+    notes.setHidden(index, on);
+    presenter.hidden(notes.hiddenKeys());
+  }
   // Navigation received from the other window (presenter ↔ audience): applied without echoing it.
   const apply = {
     current: () => ({ index: state.index, step: state.step, animate: false }),
@@ -112,9 +119,10 @@ export async function startDeck(list, config = {}) {
   const laser = createLaser(stage, { onMove: (...args) => presenter.laser(...args) });
   const presenter = createPresenter({ slides, numbers, names, notes, footer, apply, onLaser: laser.remote, pen, onLayout: () => fit() });
 
-  // The stage fills the window, minus the edit-mode panel or the presenter view.
+  // The stage fills the window, minus the editing interface, the edit-mode panel or the
+  // presenter view.
   const fit = () => {
-    const area = presenter.area() ?? { x: 0, y: 0, w: innerWidth - review.inset(), h: innerHeight };
+    const area = presenter.area() ?? editor?.area() ?? { x: 0, y: 0, w: innerWidth - review.inset(), h: innerHeight };
     const scale = Math.min(area.w / STAGE.width, area.h / STAGE.height);
     stage.style.left = `${area.x + area.w / 2}px`;
     stage.style.top = `${area.y + area.h / 2}px`;
@@ -157,6 +165,7 @@ export async function startDeck(list, config = {}) {
     pen.setSlide(index);
     if (footerNode) updateFooter(footerNode, numbers[index], slides[index].context ?? "", animate);
     review.update(index, target, stops.length);
+    editor?.update(index, target, stops.length);
     if (state.remote) presenter.refresh(index, target, stops.length);
     else presenter.notify(index, target, animate, stops.length);
     history.replaceState(null, "", `#/${index + 1}/${target + 1}`);
@@ -219,16 +228,41 @@ export async function startDeck(list, config = {}) {
       laser.toggle();
     },
     bib: () => bib.toggle(),
+    editor: () => editor.toggle(),
   };
+  // Editing interface (deck/editor.js): its menus reuse these actions.
+  editor = createEditor({
+    slides, numbers, names, actions,
+    goto: (index, step) => show(index, step, false),
+    isHidden: (index) => notes.isHidden(index),
+    onHide: hideSlide,
+    openExport: () => options.toggle(true, "export"),
+    extraInset: () => review.inset(),
+    onLayout: () => fit(),
+  });
+  // The toolbar shows which tool is on (pen, laser, comments).
+  const syncModes = () => {
+    editor.setMode("pen", pen.active());
+    editor.setMode("laser", laser.active());
+    editor.setMode("edit", review.active());
+  };
+  for (const [name, run] of Object.entries(actions)) {
+    actions[name] = (...args) => {
+      const result = run(...args);
+      Promise.resolve(result).then(syncModes);
+      return result;
+    };
+  }
   addEventListener("keydown", (event) => {
     if (thumbnail()) return;
     if (options.handleKey(event)) return event.preventDefault();
     if (bib.handleKey(event)) return event.preventDefault();
     if (overview.handleKey(event, actionFor(event))) return event.preventDefault();
+    if (editor.handleKey(event)) return event.preventDefault();
     if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
     if (review.handleKey(event)) return event.preventDefault();
-    if (event.key === "Escape" && pen.active()) return pen.toggle(false), event.preventDefault();
-    if (event.key === "Escape" && laser.active()) return laser.toggle(false), event.preventDefault();
+    if (event.key === "Escape" && pen.active()) return pen.toggle(false), syncModes(), event.preventDefault();
+    if (event.key === "Escape" && laser.active()) return laser.toggle(false), syncModes(), event.preventDefault();
     const action = actionFor(event);
     if (!action) return;
     actions[action]();

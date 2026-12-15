@@ -24,7 +24,8 @@ SlideDeck/
 │                         # i18n.js (langue de l'interface : anglais par défaut, français),
 │                         # bib.js + bibliography.js (citations, fenêtre b), home-bib.js (vue Bibliographie),
 │                         # ui.css (couleurs de l'interface, mode clair et sombre),
-│                         # manifest.js (lecture de slides.json), scene.js (slides décrites en JSON)
+│                         # manifest.js (lecture de slides.json), scene.js (slides décrites en JSON),
+│                         # editor.* (interface d'édition autour de la scène, touche i)
 ├── tools/                # serve.py (aperçu + accueil), slidedeck (lanceur, --install), tray.py (icône de la barre du haut), library.py (accueil), capture.py (storyboard), review.py (retours), gif.py (export GIF), bib.py (bibliographie), new.py, migrate.py (index.html → slides.json)
 ├── templates/presentation/
 ├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)

@@ -135,6 +135,22 @@ category colours (blue, green, red) with translucent fills. Objects keep their i
 move and merge rather than disappear and reappear. The example in
 `examples/getting_started` has slides built this way.
 
+### Editing interface (`i`)
+
+A presentation opens in **focus mode**, with the slide alone. Press `i`, or the **Edit** button
+that appears when the pointer nears the top left corner, to bring the interface around it, in
+the spirit of Google Slides:
+
+- a **menu bar** (File, View, Slide, Tools) and a **toolbar** for the overview, pen, laser,
+  comments for the agent and bibliography.
+- a **vertical film strip** of the slides on the left, which uses the width of a 16:9 screen,
+  where a click opens a slide and the eye icon skips it when presenting.
+- a **step bar** under the slide, to jump to any step.
+- an optional **slide panel** on the right, with its file, function and number of steps.
+
+**Present** goes back to the slide alone, in fullscreen. The interface never shows in the
+presenter view, the thumbnails or an export. It is the shell of the upcoming visual editor.
+
 ### Presenter view (`s`)
 
 <img src="docs/images/presenter.png" alt="Presenter view: current slide, next step, notes, timer and clock" width="100%">
@@ -239,7 +255,7 @@ All of them can be changed in **Options → Shortcuts**.
 | `f` | fullscreen | `p` | pen (`Ctrl+Z` undo, `c` clear) |
 | `o` | options | `e` | edit mode |
 | `h` | home page | `b` | bibliography |
-| `Esc` | leave the current mode | | |
+| `i` | editing interface (show or hide) | `Esc` | leave the current mode |
 
 ## Writing slides
 
@@ -368,7 +384,8 @@ SlideDeck is designed to be authored with a coding agent (Claude Code, Codex…)
 ```text
 deck/            the shared engine
                  deck.js (navigation), components.js, theme.css, themes/*.css (templates)
-                 manifest.js (slides.json), scene.js (slides described as data)
+                 manifest.js (slides.json), scene.js (slides described as data),
+                 editor.* (editing interface, i key)
                  options.*, pen.js, laser.js, presenter.js + notes.js, overview.js,
                  export.js (HTML), print.js (PDF), review.* (edit mode), home.*, i18n.js,
                  bib.js + bibliography.js (citations and the b window)
