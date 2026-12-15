@@ -65,7 +65,7 @@ to start one from a template, or open the five-slide example in `examples/gettin
 
 Twelve templates are available, each previewed live in the dialog: Paper (default), Madrid
 (the Beamer theme from Overleaf), Metropolis, Swiss, Midnight, Aurora, Editorial, Neo-brutalist,
-Blueprint, Chalkboard, Nord and GrapHiX (research meetings, whose title page lists the agenda as
+Blueprint, Chalkboard, Nord and Forest (research meetings, whose title page lists the agenda as
 green buttons and whose red and green blocks hold what was done and what comes next). A template is a stylesheet in `deck/themes/` that restyles the
 same building blocks (`title`, `cover`, `bullets`, `box` of `deck/components.js`, and the footer).
 

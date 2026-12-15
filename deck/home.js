@@ -18,7 +18,7 @@ const VIEWS = [
 const LAYOUT_KEY = "deck-home-layout";
 const AUTHOR_KEY = "deck-home-author";
 /** Templates of a new presentation: one stylesheet each in deck/themes/ (labels: `theme.<id>`). */
-const THEMES = ["paper", "madrid", "metropolis", "swiss", "midnight", "aurora", "editorial", "brutalist", "blueprint", "chalkboard", "nord", "graphix"];
+const THEMES = ["paper", "madrid", "metropolis", "swiss", "midnight", "aurora", "editorial", "brutalist", "blueprint", "chalkboard", "nord", "forest"];
 const icon = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}">${paths}</svg>`;
 const STAR = '<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6Z"/>';
 const BOOK = '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3Z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h5"/>';
@@ -65,8 +65,8 @@ addStrings({
     "theme.chalkboard.desc": "Slate board in a wooden frame, chalk handwriting.",
     "theme.nord": "Nord",
     "theme.nord.desc": "Calm arctic palette, floating title bar and progress line.",
-    "theme.graphix": "GrapHiX",
-    "theme.graphix.desc": "Research meetings, green title over a grey rule, agenda buttons and a green band.",
+    "theme.forest": "Forest",
+    "theme.forest.desc": "Research meetings, green title over a grey rule, agenda buttons and a green band.",
     "home.details": "Details",
     "home.description": "Description",
     "home.descriptionPlaceholder": "Audience, goal, length…",
@@ -160,8 +160,8 @@ addStrings({
     "theme.chalkboard.desc": "Ardoise verte dans un cadre en bois, écriture à la craie.",
     "theme.nord": "Nord",
     "theme.nord.desc": "Palette arctique, barre de titre flottante et ligne de progression.",
-    "theme.graphix": "GrapHiX",
-    "theme.graphix.desc": "Réunions de recherche, titre vert sur un filet gris, ordre du jour en boutons et bandeau vert.",
+    "theme.forest": "Forest",
+    "theme.forest.desc": "Réunions de recherche, titre vert sur un filet gris, ordre du jour en boutons et bandeau vert.",
     "home.details": "Informations",
     "home.description": "Description",
     "home.descriptionPlaceholder": "Public, objectif, durée…",
