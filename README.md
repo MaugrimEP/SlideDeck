@@ -187,8 +187,9 @@ typed as `$…$` and drawn when the writing ends (`Esc` or a click elsewhere), a
 keeps no formatting. The formatting bar sets the font (text or heading font of the theme), the
 size, bold, italic, underline, a colour of the theme, the alignment, and turns a text box into
 a bulleted list (one item per line) or back (`Ctrl+Shift+8`). While writing, bold,
-italic, underline and the colour apply to the selected words (`<b>`, `<i>`, `<u>`, a `c-blue`
-class), otherwise to the whole of the selected elements.
+italic, underline, the colour, the size and the font apply to the selected words (`<b>`, `<i>`,
+`<u>`, a `c-blue` class, a `fs` span with its size, a `f-display` class), and to the whole text
+when every word is selected or none is. A selected element takes them whole.
 
 **Format options** (side panel, or a right click on an element) show the selected elements:
 position and size, fill, outline (colour, thickness, dashes, corner radius), opacity, and their

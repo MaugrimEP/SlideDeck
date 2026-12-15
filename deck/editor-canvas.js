@@ -665,6 +665,13 @@ export function createCanvas({ stage, slides, entries, current, position, refres
 
   const typed = () => draw();
 
+  // The words chosen in the text being written, kept for the toolbar, which takes the focus.
+  document.addEventListener("selectionchange", () => {
+    const editing = state.editing;
+    const selection = getSelection();
+    if (editing && selection.rangeCount && editing.target.contains(selection.anchorNode)) editing.range = selection.getRangeAt(0).cloneRange();
+  });
+
   // A click outside the text (but not in the toolbar, which formats it) ends the writing.
   addEventListener(
     "pointerdown",
@@ -683,9 +690,18 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const editing = state.editing;
     if (editing) {
       editing.target.focus();
+      // The words chosen before a click in the toolbar (its size field takes the focus).
+      if (editing.range) {
+        getSelection().removeAllRanges();
+        getSelection().addRange(editing.range);
+      }
       const words = !getSelection().isCollapsed && editing.target.contains(getSelection().anchorNode);
       if (["bold", "italic", "underline"].includes(prop)) return document.execCommand(prop), onTool(state.tool);
-      if (prop === "color" && words) return paint(value), onTool(state.tool);
+      const flat = (text) => text.replace(/\s+/g, "");
+      // All the words chosen: the style goes to the whole text, whose words drop their own.
+      const all = words && flat(getSelection().toString()) === flat(editing.target.textContent);
+      if (["color", "size", "font"].includes(prop) && all) editing.target.querySelectorAll("span").forEach((span) => unstyle(span, prop));
+      else if (["color", "size", "font"].includes(prop) && words) return styleWords(prop, value), onTool(state.tool);
     }
     // In a table, the alignment goes to the cells written in or chosen.
     if ((prop === "align" || prop === "valign") && cellAlign(prop, value)) return onTool(state.tool);
@@ -741,15 +757,40 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   }
 
   /** Colours the selected words with a theme class (the default ink removes the colour). */
-  function paint(token) {
+  /** Takes a word style (color, size or font) off a span, which goes when it has no other. */
+  function unstyle(span, prop) {
+    if (prop === "color") [...span.classList].filter((name) => name.startsWith("c-")).forEach((name) => span.classList.remove(name));
+    if (prop === "size") span.classList.remove("fs"), (span.style.fontSize = "");
+    if (prop === "font") span.classList.remove("f-serif", "f-display");
+    if (!span.classList.length && !span.getAttribute("style")?.trim()) span.replaceWith(...span.childNodes);
+  }
+
+  /**
+   * Styles the selected words on their own: a colour of the theme (`c-blue`), a size
+   * (`<span class="fs" style="font-size: 56px">`) or a font of the theme (`f-display`). The
+   * same style is first taken off the words inside, and the default ink removes the colour.
+   */
+  function styleWords(prop, value) {
     const range = getSelection().getRangeAt(0);
     const words = range.extractContents();
-    words.querySelectorAll("span[class^='c-']").forEach((span) => span.replaceWith(...span.childNodes));
+    words.querySelectorAll("span").forEach((span) => unstyle(span, prop));
     const span = document.createElement("span");
-    span.className = `c-${token}`;
+    if (prop === "color" && value) span.className = `c-${value}`;
+    if (prop === "size") (span.className = "fs"), (span.style.fontSize = `${value}px`);
+    if (prop === "font") span.className = `f-${value ?? "serif"}`;
     span.appendChild(words);
     range.insertNode(span);
     getSelection().selectAllChildren(span);
+    if (state.editing) state.editing.range = getSelection().getRangeAt(0).cloneRange();
+    draw();
+  }
+
+  /** The element holding the caret (or the start of the chosen words) in the text being written. */
+  function caretElement() {
+    const live = getSelection().anchorNode;
+    const node = live && state.editing.target.contains(live) ? live : state.editing?.range?.startContainer;
+    const element = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    return element && state.editing.target.contains(element) ? element : state.editing.target;
   }
 
   /** Text style of the element being written in, or of the first selected text. */
@@ -761,16 +802,21 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const style = holder ? getComputedStyle(holder) : null;
     const writing = Boolean(state.editing);
     const command = (name) => writing && document.queryCommandState(name);
+    // While writing, the style of the words where the caret is.
+    const at = writing ? caretElement() : null;
+    const own = (selector) => at?.closest(selector) && state.editing.target.contains(at.closest(selector)) ? at.closest(selector) : null;
+    const colour = own("[class*='c-']") && [...own("[class*='c-']").classList].find((name) => name.startsWith("c-"))?.slice(2);
+    const font = own(".f-display, .f-serif");
     return {
       writing,
       type: element.type,
       listable: listable(element),
-      font: element.font ?? "serif",
-      size: element.size ?? Math.round(parseFloat(style?.fontSize) || 40),
+      font: font ? (font.classList.contains("f-display") ? "display" : "serif") : (element.font ?? "serif"),
+      size: at ? Math.round(parseFloat(getComputedStyle(at).fontSize) || 40) : (element.size ?? Math.round(parseFloat(style?.fontSize) || 40)),
       bold: writing ? command("bold") : Boolean(element.bold),
       italic: writing ? command("italic") : Boolean(element.italic),
       underline: writing ? command("underline") : Boolean(element.underline),
-      color: element.color ?? "ink",
+      color: colour ?? element.color ?? "ink",
       align: cellOwn("align") ?? element.align ?? (FLOWING.has(element.type) || element.type === "table" ? "left" : "center"),
       valign: cellOwn("valign") ?? element.valign ?? (element.type === "table" ? "middle" : "top"),
     };
@@ -1794,6 +1840,17 @@ export function writeClipboard(value) {
 export function clean(html) {
   const source = document.createElement("div");
   source.innerHTML = html;
+  // A span whose only content is another span becomes one span with both styles.
+  for (const span of [...source.querySelectorAll("span")].reverse()) {
+    const [only] = span.childNodes;
+    if (span.childNodes.length !== 1 || only.nodeName !== "SPAN") continue;
+    const inner = only.classList;
+    // The inner style wins: a colour, size or font class of the outer one is replaced.
+    for (const prefix of ["c-", "f-"]) if ([...inner].some((name) => name.startsWith(prefix))) [...span.classList].filter((name) => name.startsWith(prefix)).forEach((name) => span.classList.remove(name));
+    span.classList.add(...inner);
+    if (only.style.fontSize) span.style.fontSize = only.style.fontSize;
+    span.replaceChildren(...only.childNodes);
+  }
   const walk = (node) => {
     let out = "";
     for (const child of node.childNodes) {
@@ -1811,10 +1868,16 @@ export function clean(html) {
       const tag = child.tagName.toLowerCase();
       const inner = walk(child);
       const colour = tag === "span" && [...child.classList].find((name) => /^c-[\w-]+$/.test(name));
+      // Words sized (`fs`) or set in a font of the theme (`f-display`) by the toolbar.
+      const size = tag === "span" && child.classList.contains("fs") && Math.round(parseFloat(child.style.fontSize));
+      const font = tag === "span" && [...child.classList].find((name) => name === "f-display" || name === "f-serif");
       if (tag === "br") out += "<br>";
       else if (tag === "div" || tag === "p" || tag === "li") out += (out && !out.endsWith("<br>") ? "<br>" : "") + inner;
       else if (INLINE[tag]) out += inner ? `<${INLINE[tag]}>${inner}</${INLINE[tag]}>` : "";
-      else if (colour) out += inner ? `<span class="${colour}">${inner}</span>` : "";
+      else if (colour || size > 0 || font) {
+        const classes = [colour, size > 0 && "fs", font].filter(Boolean).join(" ");
+        out += inner ? `<span class="${classes}"${size > 0 ? ` style="font-size: ${size}px"` : ""}>${inner}</span>` : "";
+      }
       else out += inner;
     }
     return out;

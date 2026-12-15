@@ -133,7 +133,8 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 - Les couleurs sont des jetons du thème écrits sans `var()` (`"fill": "blue-fill"`,
   `"stroke": "blue"`, `"color": "ink-soft"`), les polices `serif` ou `display`.
 - Un texte accepte du HTML simple (`<b>`, `<i>`, `<u>`, `<span class="c-blue">` pour une couleur
-  du thème) et des formules `$…$`. Un texte avec
+  du thème, `<span class="fs" style="font-size: 56px">` pour une taille, `f-display` ou `f-serif`
+  pour une police du thème, classes qu'une même balise peut réunir) et des formules `$…$`. Un texte avec
   `"role": "title"` prend la place et le style du titre du thème.
 - L'utilisateur modifie aussi les scènes dans l'éditeur (position, taille, nouvelles formes avec
   des `id` comme `rect1`). Relire le fichier avant de le changer et garder les `id` existants.

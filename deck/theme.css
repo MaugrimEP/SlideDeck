@@ -312,3 +312,7 @@ body {
   border-left-color: color-mix(in srgb, var(--paper) 25%, transparent);
 }
 .scene-table.has-head .el-cell[data-r="1"] { border-top: 0; }
+
+/* Words set in one of the fonts of the theme (visual editor). */
+.f-serif { font-family: var(--serif); }
+.f-display { font-family: var(--display); }
