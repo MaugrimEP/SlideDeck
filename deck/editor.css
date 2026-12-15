@@ -536,3 +536,64 @@ body.reviewing .ed-canvas > * { display: none; }
   border-top: calc(2px * var(--ed-inv)) dashed var(--ed-sel);
   transform-origin: 0 0;
 }
+
+/* Writing in an element: the clicks reach the text, the handles step aside. */
+.ed-canvas.typing { pointer-events: none; }
+.ed-canvas.typing .ed-handle { display: none; }
+.slide [contenteditable="true"] {
+  outline: none;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  caret-color: var(--ink);
+}
+.slide [contenteditable="true"]:empty::before { content: "\200b"; }
+
+/* ---------- text formatting bar ---------- */
+
+.ed-format { display: flex; align-items: center; gap: 2px; }
+.ed-format[hidden] { display: none; }
+.ed-tool.narrow { width: 24px; font-size: 18px; }
+.ed-tool b, .ed-tool i, .ed-tool u { font: 600 16px/1 system-ui, sans-serif; }
+.ed-tool i { font-style: italic; font-weight: 500; }
+.ed-tool u { font-weight: 500; }
+.ed-select,
+.ed-size {
+  height: 28px;
+  border: 1px solid var(--u-border);
+  border-radius: 6px;
+  background: var(--u-bg);
+  color: var(--u-text);
+  font: 13px system-ui, sans-serif;
+}
+.ed-select { padding: 0 6px; max-width: 150px; }
+.ed-size { width: 48px; padding: 0 4px; text-align: center; -moz-appearance: textfield; }
+.ed-size::-webkit-inner-spin-button { display: none; }
+.ed-color-a { display: grid; justify-items: center; font: 600 15px/1 system-ui, sans-serif; }
+.ed-color-a i { width: 16px; height: 3px; margin-top: 2px; border-radius: 2px; }
+
+.ed-pop-anchor { position: relative; }
+.ed-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--u-bg);
+  box-shadow: var(--u-shadow);
+}
+.ed-pop[hidden] { display: none; }
+/* The swatches show the slide's own colours. */
+.ed-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--u-border);
+  background: var(--swatch) !important;
+}
+.ed-swatch:hover { outline: 2px solid var(--u-accent-soft); }

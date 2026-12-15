@@ -134,8 +134,8 @@ function box(root, element, tag = "div") {
   return node;
 }
 
-/** Text style shared by text elements and the label of a shape. */
-function textStyle(node, element) {
+/** Text style shared by text elements and the label of a shape (the editor applies it live). */
+export function textStyle(node, element) {
   Object.assign(node.style, {
     fontFamily: FONTS[element.font] ?? element.font ?? "",
     fontSize: px(element.size),
@@ -172,7 +172,7 @@ function text(root, element) {
   // A title takes the theme's place and look, unless it is placed by hand.
   if (element.role === "title") {
     const node = document.createElement("div");
-    node.className = "title";
+    node.className = "title el-content";
     node.innerHTML = richText(element.html);
     root.appendChild(node);
     for (const key of ["x", "y", "w", "h"]) if (element[key] !== undefined) node.style[{ x: "left", y: "top", w: "width", h: "height" }[key]] = px(element[key]);
@@ -183,15 +183,16 @@ function text(root, element) {
   textStyle(node, element);
   valign(node, element);
   node.innerHTML = valignWrap(element, richText(element.html));
+  if (!node.querySelector(".el-content")) node.classList.add("el-content");
   return node;
 }
 
-/** Flex alignment needs the content in a single child. */
-const valignWrap = (element, html) => (element.valign && element.valign !== "top" ? `<div>${html}</div>` : html);
+/** Flex alignment needs the content in a single child, which holds the text (`.el-content`). */
+const valignWrap = (element, html) => (element.valign && element.valign !== "top" ? `<div class="el-content">${html}</div>` : html);
 
 function bullets(root, element) {
   const node = document.createElement("ul");
-  node.className = "bullets";
+  node.className = "bullets el-content";
   Object.assign(node.style, { left: px(element.x), top: px(element.y), width: px(element.w) });
   textStyle(node, element);
   for (const html of element.items ?? []) {
@@ -250,12 +251,13 @@ function shape(root, element) {
   const fill = { fill: color(element.fill) || "none" };
   if (element.type === "ellipse") svgNode(svg, "ellipse", { cx: w / 2, cy: h / 2, rx: Math.max(0, w / 2 - inset), ry: Math.max(0, h / 2 - inset), ...fill, ...line });
   else svgNode(svg, "rect", { x: inset, y: inset, width: Math.max(0, w - 2 * inset), height: Math.max(0, h - 2 * inset), rx: element.radius ?? 0, ...fill, ...line });
-  // A shape may carry a centred label.
-  if (element.html) {
+  // A shape may carry a centred label (an empty one is kept, the editor writes in it).
+  if (element.html !== undefined) {
     const label = document.createElement("div");
+    label.className = "el-label";
     Object.assign(label.style, { position: "absolute", inset: "0", display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 24px", textAlign: "center" });
     textStyle(label, { align: "center", ...element });
-    label.innerHTML = `<div>${richText(element.html)}</div>`;
+    label.innerHTML = `<div class="el-content">${richText(element.html)}</div>`;
     node.appendChild(label);
   }
   return node;

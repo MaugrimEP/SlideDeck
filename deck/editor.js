@@ -10,7 +10,7 @@
  * Editing slides and their elements comes on top of it.
  */
 import { addStrings, keyLabel, t } from "./i18n.js";
-import { SHAPE_TOOLS, createCanvas } from "./editor-canvas.js";
+import { SHAPE_TOOLS, TEXT_COLORS, createCanvas } from "./editor-canvas.js";
 import { DEFAULT_LAYOUT, LAYOUTS, createSlideOps } from "./editor-slides.js";
 import { currentManifest } from "./manifest.js";
 import { freeze, miniStage } from "./mount.js";
@@ -37,6 +37,13 @@ const ICONS = {
   next: '<path d="M9 6l6 6-6 6"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   select: '<path d="M5 3l14 8-6 2-3 6z"/>',
+  text: '<path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/>',
+  alignLeft: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+  alignCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+  alignRight: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+  alignTop: '<path d="M4 4h16"/><path d="M9 8h6v8H9z"/>',
+  alignMiddle: '<path d="M4 12h3M17 12h3"/><path d="M9 7h6v10H9z"/>',
+  alignBottom: '<path d="M4 20h16"/><path d="M9 8h6v8H9z"/>',
   rect: '<rect x="4" y="6" width="16" height="12" rx="2"/>',
   ellipse: '<ellipse cx="12" cy="12" rx="9" ry="7"/>',
   line: '<path d="M5 19L19 5"/>',
@@ -108,6 +115,29 @@ addStrings({
     "ed.toast.undone": "Change undone",
     "ed.error": "Could not save the change ({error})",
     "ed.tool.select": "Select",
+    "ed.tool.text": "Text box",
+    "ed.font": "Font",
+    "ed.font.serif": "Text font",
+    "ed.font.display": "Heading font",
+    "ed.size": "Font size",
+    "ed.smaller": "Smaller",
+    "ed.larger": "Larger",
+    "ed.bold": "Bold",
+    "ed.italic": "Italic",
+    "ed.underline": "Underline",
+    "ed.color": "Text colour",
+    "ed.color.ink": "Ink",
+    "ed.color.ink-soft": "Grey",
+    "ed.color.blue": "Blue",
+    "ed.color.green": "Green",
+    "ed.color.red": "Red",
+    "ed.align": "Alignment",
+    "ed.align.left": "Left",
+    "ed.align.center": "Centre",
+    "ed.align.right": "Right",
+    "ed.align.top": "Top",
+    "ed.align.middle": "Middle",
+    "ed.align.bottom": "Bottom",
     "ed.tool.rect": "Rectangle",
     "ed.tool.ellipse": "Ellipse",
     "ed.tool.line": "Line",
@@ -191,6 +221,29 @@ addStrings({
     "ed.toast.undone": "Modification annulée",
     "ed.error": "La modification n'a pas pu être enregistrée ({error})",
     "ed.tool.select": "Sélectionner",
+    "ed.tool.text": "Zone de texte",
+    "ed.font": "Police",
+    "ed.font.serif": "Police du texte",
+    "ed.font.display": "Police des titres",
+    "ed.size": "Taille de police",
+    "ed.smaller": "Plus petit",
+    "ed.larger": "Plus grand",
+    "ed.bold": "Gras",
+    "ed.italic": "Italique",
+    "ed.underline": "Souligné",
+    "ed.color": "Couleur du texte",
+    "ed.color.ink": "Encre",
+    "ed.color.ink-soft": "Gris",
+    "ed.color.blue": "Bleu",
+    "ed.color.green": "Vert",
+    "ed.color.red": "Rouge",
+    "ed.align": "Alignement",
+    "ed.align.left": "À gauche",
+    "ed.align.center": "Centré",
+    "ed.align.right": "À droite",
+    "ed.align.top": "En haut",
+    "ed.align.middle": "Au milieu",
+    "ed.align.bottom": "En bas",
     "ed.tool.rect": "Rectangle",
     "ed.tool.ellipse": "Ellipse",
     "ed.tool.line": "Trait",
@@ -272,6 +325,34 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         <span class="ed-sep"></span>
         ${["select", ...SHAPE_TOOLS].map((tool) => `<button class="ed-tool" data-tool="${tool}" title="${t(`ed.tool.${tool}`)}">${icon(tool)}</button>`).join("")}
         <span class="ed-sep"></span>
+        <div class="ed-format" hidden>
+          <select class="ed-select" data-format="font" title="${t("ed.font")}">
+            ${["serif", "display"].map((font) => `<option value="${font}">${t(`ed.font.${font}`)}</option>`).join("")}
+          </select>
+          <span class="ed-sep"></span>
+          <button class="ed-tool narrow" data-format="smaller" title="${t("ed.smaller")}">−</button>
+          <input class="ed-size" data-format="size" type="number" min="8" max="400" title="${t("ed.size")}" />
+          <button class="ed-tool narrow" data-format="larger" title="${t("ed.larger")}">+</button>
+          <span class="ed-sep"></span>
+          <button class="ed-tool" data-format="bold" title="${t("ed.bold")} (Ctrl + B)"><b>B</b></button>
+          <button class="ed-tool" data-format="italic" title="${t("ed.italic")} (Ctrl + I)"><i>I</i></button>
+          <button class="ed-tool" data-format="underline" title="${t("ed.underline")} (Ctrl + U)"><u>U</u></button>
+          <span class="ed-pop-anchor">
+            <button class="ed-tool" data-pop="color" title="${t("ed.color")}"><span class="ed-color-a">A<i></i></span></button>
+            <div class="ed-pop" data-for="color" hidden>
+              ${TEXT_COLORS.map((token) => `<button class="ed-swatch" data-color="${token}" title="${t(`ed.color.${token}`)}" style="--swatch: var(--${token})"></button>`).join("")}
+            </div>
+          </span>
+          <span class="ed-pop-anchor">
+            <button class="ed-tool" data-pop="align" title="${t("ed.align")}">${icon("alignLeft")}</button>
+            <div class="ed-pop" data-for="align" hidden>
+              ${["left", "center", "right"].map((a) => `<button class="ed-tool" data-align="${a}" title="${t(`ed.align.${a}`)}">${icon(`align${a[0].toUpperCase()}${a.slice(1)}`)}</button>`).join("")}
+              <span class="ed-sep"></span>
+              ${["top", "middle", "bottom"].map((a) => `<button class="ed-tool" data-valign="${a}" title="${t(`ed.align.${a}`)}">${icon(`align${a[0].toUpperCase()}${a.slice(1)}`)}</button>`).join("")}
+            </div>
+          </span>
+          <span class="ed-sep"></span>
+        </div>
         <button class="ed-tool" data-act="overview" title="${hint("ed.overview", "overview")}">${icon("grid")}</button>
         <span class="ed-spring"></span>
         <button class="ed-tool" data-act="panel" data-mode="panel" title="${t("ed.panel")}">${icon("panel")}</button>
@@ -481,6 +562,11 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       return item.run({ x: box.left, y: box.top - 4 });
     }
     if (target.dataset.tool) return canvas.editable(state.index) ? canvas.setTool(target.dataset.tool) : showToast(t("ed.visualOnly"));
+    if (target.dataset.pop) return togglePop(target.dataset.pop);
+    if (target.dataset.color) return togglePop(null), canvas.format("color", target.dataset.color === "ink" ? undefined : target.dataset.color);
+    if (target.dataset.align) return togglePop(null), canvas.format("align", target.dataset.align);
+    if (target.dataset.valign) return togglePop(null), canvas.format("valign", target.dataset.valign === "top" ? undefined : target.dataset.valign);
+    if (target.dataset.format) return formatButton(target.dataset.format);
     if (target.dataset.hide !== undefined) return event.stopPropagation(), hide(Number(target.dataset.hide));
     if (target.dataset.goto !== undefined) {
       if (dragged) return (dragged = false);
@@ -582,6 +668,48 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     }
   }
 
+  // ---------- text formatting ----------
+
+  const formatBar = root.querySelector(".ed-format");
+
+  function formatButton(name) {
+    const style = canvas.textState();
+    if (!style) return;
+    if (name === "smaller" || name === "larger") return canvas.format("size", Math.max(8, style.size + (name === "larger" ? 4 : -4)));
+    canvas.format(name, style.writing || !style[name] || undefined);
+  }
+
+  formatBar.querySelector("[data-format=font]").addEventListener("change", (event) => canvas.format("font", event.target.value === "serif" ? undefined : event.target.value));
+  formatBar.querySelector("[data-format=size]").addEventListener("change", (event) => {
+    const size = Math.round(Number(event.target.value));
+    if (size >= 8) canvas.format("size", size);
+  });
+
+  function togglePop(name) {
+    formatBar.querySelectorAll(".ed-pop").forEach((pop) => (pop.hidden = pop.dataset.for !== name || !pop.hidden));
+  }
+
+  /** The formatting bar shows the style of the text being written or selected. */
+  function renderFormat(editable) {
+    const style = editable ? canvas.textState() : null;
+    formatBar.hidden = !style;
+    if (!style) return togglePop(null);
+    formatBar.querySelector("[data-format=font]").value = style.font === "display" ? "display" : "serif";
+    const size = formatBar.querySelector("[data-format=size]");
+    if (document.activeElement !== size) size.value = style.size;
+    for (const name of ["bold", "italic", "underline"]) formatBar.querySelector(`[data-format=${name}]`).classList.toggle("on", style[name]);
+    formatBar.querySelector(".ed-color-a i").style.background = `var(--${style.color})`;
+    formatBar.querySelector('[data-pop="align"]').innerHTML = icon(`align${style.align[0].toUpperCase()}${style.align.slice(1)}`);
+    formatBar.querySelectorAll("[data-align]").forEach((button) => button.classList.toggle("on", button.dataset.align === style.align));
+    formatBar.querySelectorAll("[data-valign]").forEach((button) => {
+      button.classList.toggle("on", button.dataset.valign === style.valign);
+      // Lists and titles follow their content: no vertical alignment.
+      button.disabled = style.type === "bullets" || style.writing;
+    });
+  }
+  // While writing, the bar follows the caret (bold where the caret is…).
+  document.addEventListener("selectionchange", () => canvas.writing() && renderFormat(true));
+
   /** Undoes the last change: an element change of this slide first, then a slide operation. */
   function undo() {
     if (canvas.undo()) return;
@@ -670,6 +798,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       button.classList.toggle("muted", !editable);
     });
     canvas.sync(state.active);
+    renderFormat(editable);
     root.querySelectorAll("[data-op]").forEach((button) => button.classList.toggle("muted", !canEdit));
     if (!state.active) return;
     frames.forEach((frame, i) => frame.classList.toggle("current", i === state.index));

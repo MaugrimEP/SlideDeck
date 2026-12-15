@@ -9,7 +9,7 @@
  * slide is built again in place, and the scene file is saved shortly after (tools/serve.py).
  * Code slides are not editable here.
  */
-import { renderElement, visibleAt } from "./scene.js";
+import { renderElement, textStyle, visibleAt } from "./scene.js";
 
 const NS_STAGE = { w: 1920, h: 1080 };
 /** Snapping distance and handle size, in screen pixels. */
@@ -31,7 +31,15 @@ const NEW_SHAPE = {
 };
 const DEFAULT_SIZE = { w: 360, h: 220 };
 
-export const SHAPE_TOOLS = ["rect", "ellipse", "line", "arrow"];
+export const SHAPE_TOOLS = ["text", "rect", "ellipse", "line", "arrow"];
+/** Elements that hold text: double-click (or Enter) writes in them. */
+const TEXT_TYPES = new Set(["text", "bullets", "rect", "ellipse"]);
+/** Text whose height follows its content. */
+const FLOWING = new Set(["text", "bullets"]);
+const NEW_TEXT = { size: 40, w: 640 };
+/** Inline formatting kept from what is typed or pasted, and colours as theme classes. */
+const INLINE = { b: "b", strong: "b", i: "i", em: "i", u: "u", sub: "sub", sup: "sup" };
+export const TEXT_COLORS = ["ink", "ink-soft", "blue", "green", "red"];
 
 /**
  * `stage`: the deck's stage. `slides`, `entries`: the slides and their manifest entries.
@@ -44,7 +52,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   const layer = document.createElement("div");
   layer.className = "ed-canvas";
   stage.appendChild(layer);
-  const state = { on: false, tool: "select", selection: [], drag: null, hover: null };
+  const state = { on: false, tool: "select", selection: [], drag: null, hover: null, editing: null };
   const history = new Map();
   let lastNudge = 0;
   let saveTimer = null;
@@ -233,6 +241,11 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     }
   });
 
+  layer.addEventListener("dblclick", (event) => {
+    if (!state.on || state.tool !== "select") return;
+    const element = hit(point(event));
+    if (element) startEdit(element, { at: { x: event.clientX, y: event.clientY } });
+  });
   layer.addEventListener("pointerup", () => finish());
   layer.addEventListener("pointercancel", () => finish(true));
   layer.addEventListener("pointerleave", () => state.hover && ((state.hover = null), draw()));
@@ -381,6 +394,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
         if (value !== raw && Math.abs(value - raw) <= tolerance) lines.push({ [edge]: value });
       }
       Object.assign(element, { x: Math.round(left), y: Math.round(top), w: Math.round(right - left), h: Math.round(bottom - top) });
+      // A list, or a text without a height pulled by its sides, keeps following its content.
+      if (element.type === "bullets" || (FLOWING.has(element.type) && drag.before.h === undefined && !/[ns]/.test(h))) delete element.h;
     }
     redrawElement(element);
     guides(lines);
@@ -404,6 +419,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const type = state.tool;
     let { start: a, end: b } = drag;
     const dragged = Math.hypot(b.x - a.x, b.y - a.y) * scale() > 4;
+    if (type === "text") return createText(a, dragged ? b : null);
     const element = { id: freshId(type), type, ...structuredClone(NEW_SHAPE[type]) };
     const step = position().step + 1;
     if (step > 1) element.step = step;
@@ -423,6 +439,175 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     changed();
   }
 
+  /** A new text box where the pointer is (as wide as the drag), written in at once. */
+  function createText(a, b) {
+    const before = record();
+    const element = { id: freshId("text"), type: "text", html: "", size: NEW_TEXT.size };
+    const step = position().step + 1;
+    if (step > 1) element.step = step;
+    const box = b ? rectOf(a, b) : { x: a.x, y: a.y - NEW_TEXT.size * 0.7, w: NEW_TEXT.w };
+    Object.assign(element, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(Math.max(box.w, 80)) });
+    elements().push(element);
+    setTool("select");
+    refresh();
+    startEdit(element, { before });
+  }
+
+  // ---------- writing in an element ----------
+
+  /**
+   * Makes the text of an element editable in place: its source is shown (formulas as `$…$`),
+   * the pointer layer lets the clicks through, and a click elsewhere or Esc ends it.
+   */
+  function startEdit(element, { at = null, before = record() } = {}) {
+    if (!TEXT_TYPES.has(element.type)) return false;
+    // A shape gets an empty label to write in.
+    if (element.html === undefined && !FLOWING.has(element.type)) {
+      element.html = "";
+      redrawElement(element);
+    }
+    const node = nodeOf(element.id);
+    const target = node?.matches(".el-content") ? node : node?.querySelector(".el-content");
+    if (!target) return false;
+    target.innerHTML = element.type === "bullets" ? (element.items?.length ? element.items : [""]).map((item) => `<li>${item}</li>`).join("") : (element.html ?? "");
+    node.classList.remove("ed-ghost");
+    target.contentEditable = "true";
+    state.editing = { id: element.id, index: position().index, node, target, before };
+    state.selection = [element.id];
+    layer.classList.add("typing");
+    target.addEventListener("keydown", typingKey);
+    target.addEventListener("paste", plainPaste);
+    target.addEventListener("input", typed);
+    target.focus();
+    caret(target, at);
+    onTool(state.tool);
+    draw();
+    return true;
+  }
+
+  /** Ends the writing: the text is cleaned and saved, an empty text box is removed. */
+  function endEdit() {
+    const editing = state.editing;
+    if (!editing) return;
+    state.editing = null;
+    layer.classList.remove("typing");
+    const { target } = editing;
+    target.contentEditable = "false";
+    target.removeEventListener("keydown", typingKey);
+    target.removeEventListener("paste", plainPaste);
+    target.removeEventListener("input", typed);
+    getSelection()?.removeAllRanges();
+    // The page moved to another slide meanwhile (presenter window): the text is dropped.
+    if (editing.index !== position().index) return;
+    const element = byId(editing.id);
+    if (element) {
+      if (element.type === "bullets") element.items = [...target.querySelectorAll(":scope > li")].map((li) => clean(li.innerHTML)).filter(Boolean);
+      else element.html = clean(target.innerHTML);
+      const empty = element.type === "bullets" ? !element.items.length : !element.html;
+      if (empty && element.type === "text" && element.role !== "title") {
+        scene().elements = elements().filter((other) => other !== element);
+        state.selection = [];
+      } else if (empty && !FLOWING.has(element.type)) delete element.html;
+    }
+    if (JSON.stringify(JSON.parse(editing.before).scene) === JSON.stringify(scene())) refresh();
+    else {
+      remember(editing.before);
+      changed();
+    }
+    onTool(state.tool);
+  }
+
+  function typingKey(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      endEdit();
+      draw();
+    }
+  }
+
+  /** Pasted text arrives without its formatting. */
+  function plainPaste(event) {
+    event.preventDefault();
+    document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+  }
+
+  const typed = () => draw();
+
+  // A click outside the text (but not in the toolbar, which formats it) ends the writing.
+  addEventListener(
+    "pointerdown",
+    (event) => {
+      if (state.editing && !state.editing.target.contains(event.target) && !event.target.closest?.(".ed-toolbar, .ed-pop")) endEdit();
+    },
+    true,
+  );
+
+  /**
+   * Formatting from the toolbar. While writing, bold, italic, underline and a colour apply to
+   * the selected words. Otherwise, and for the font, the size and the alignment, they apply
+   * to the whole of the selected elements. `value` undefined removes the property.
+   */
+  function format(prop, value) {
+    const editing = state.editing;
+    if (editing) {
+      editing.target.focus();
+      const words = !getSelection().isCollapsed && editing.target.contains(getSelection().anchorNode);
+      if (["bold", "italic", "underline"].includes(prop)) return document.execCommand(prop), onTool(state.tool);
+      if (prop === "color" && words) return paint(value), onTool(state.tool);
+    }
+    const list = editing ? [byId(editing.id)] : selected().filter((element) => TEXT_TYPES.has(element.type) || element.type === "tex");
+    if (!list.length) return;
+    if (!editing) remember();
+    for (const element of list) {
+      if (value === undefined) delete element[prop];
+      else element[prop] = value;
+    }
+    if (editing) {
+      // The element keeps its editable text: only its style changes.
+      const [element] = list;
+      const holder = FLOWING.has(element.type) ? editing.node : editing.target.parentElement;
+      textStyle(holder, FLOWING.has(element.type) ? element : { align: "center", ...element });
+      draw();
+    } else changed();
+    onTool(state.tool);
+  }
+
+  /** Colours the selected words with a theme class (the default ink removes the colour). */
+  function paint(token) {
+    const range = getSelection().getRangeAt(0);
+    const words = range.extractContents();
+    words.querySelectorAll("span[class^='c-']").forEach((span) => span.replaceWith(...span.childNodes));
+    const span = document.createElement("span");
+    span.className = `c-${token}`;
+    span.appendChild(words);
+    range.insertNode(span);
+    getSelection().selectAllChildren(span);
+  }
+
+  /** Text style of the element being written in, or of the first selected text. */
+  function textState() {
+    const element = state.editing ? byId(state.editing.id) : selected().find((e) => TEXT_TYPES.has(e.type) || e.type === "tex");
+    if (!element) return null;
+    const node = nodeOf(element.id);
+    const holder = node?.querySelector(".el-label") ?? node;
+    const style = holder ? getComputedStyle(holder) : null;
+    const writing = Boolean(state.editing);
+    const command = (name) => writing && document.queryCommandState(name);
+    return {
+      writing,
+      type: element.type,
+      font: element.font ?? "serif",
+      size: element.size ?? Math.round(parseFloat(style?.fontSize) || 40),
+      bold: writing ? command("bold") : Boolean(element.bold),
+      italic: writing ? command("italic") : Boolean(element.italic),
+      underline: writing ? command("underline") : Boolean(element.underline),
+      color: element.color ?? "ink",
+      align: element.align ?? (FLOWING.has(element.type) ? "left" : "center"),
+      valign: element.valign ?? "top",
+    };
+  }
+
   // ---------- drawing the layer ----------
 
   function guides(lines) {
@@ -436,8 +621,16 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     }
   }
 
+  /** Selection the toolbar was last drawn for (its formatting bar follows the selection). */
+  let shown = "";
+
   /** Selection boxes, handles, hover outline, marquee and the shape being drawn. */
   function draw(offset = { dx: 0, dy: 0 }) {
+    const key = state.on ? state.selection.join() : "";
+    if (key !== shown && !state.drag) {
+      shown = key;
+      onTool(state.tool);
+    }
     layer.querySelectorAll(":scope > :not(.ed-guide)").forEach((node) => node.remove());
     layer.style.setProperty("--ed-inv", 1 / (scale() || 1));
     if (!state.on) return;
@@ -593,6 +786,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   }
 
   function undo() {
+    endEdit();
     const list = history.get(historyKey());
     if (!state.on || !list?.length) return false;
     restore(list.pop());
@@ -607,6 +801,9 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     /** Shows or hides the layer for the current slide, after every navigation or rebuild. */
     sync(active) {
       const { index } = position();
+      if (state.editing && (!active || state.editing.index !== index)) endEdit();
+      // Building the slide again (a style change) would end the writing: it is kept as it is.
+      if (state.editing) return draw();
       const on = active && editable(index);
       if (!on && state.on) state.selection = [];
       state.on = on;
@@ -620,6 +817,10 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       draw();
     },
     tool: () => state.tool,
+    textState,
+    format,
+    /** True while the user writes in an element. */
+    writing: () => Boolean(state.editing),
     setTool,
     hasSelection: () => state.on && state.selection.length > 0,
     canPaste: () => state.on && readClipboard()?.kind === "elements",
@@ -650,6 +851,10 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (ctrl && key === "v") return paste();
       if (ctrl && key === "d") return duplicate();
       if (!has) return false;
+      // Enter writes in the selected text, Ctrl+B / I / U format the whole of it.
+      if (event.key === "Enter" && state.selection.length === 1) return startEdit(byId(state.selection[0]));
+      const style = { b: "bold", i: "italic", u: "underline" }[key];
+      if (ctrl && style && textState()) return format(style, !textState()[style] || undefined), true;
       if ((event.key === "Delete" || event.key === "Backspace") && !ctrl) return removeSelected();
       if (ctrl && event.key === "ArrowUp") return arrange(event.shiftKey ? "front" : "forward");
       if (ctrl && event.key === "ArrowDown") return arrange(event.shiftKey ? "back" : "backward");
@@ -728,4 +933,49 @@ export function writeClipboard(value) {
   try {
     localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(value));
   } catch {}
+}
+
+/**
+ * HTML of a written text, reduced to what a scene keeps: plain text, line breaks, bold,
+ * italic, underline, indices and theme colours. The lines the browser wraps in <div> become
+ * <br>, and the formulas stay as typed (`$…$`).
+ */
+export function clean(html) {
+  const source = document.createElement("div");
+  source.innerHTML = html;
+  const walk = (node) => {
+    let out = "";
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        out += child.data.replace(/ /g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        continue;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = child.tagName.toLowerCase();
+      const inner = walk(child);
+      const colour = tag === "span" && [...child.classList].find((name) => /^c-[\w-]+$/.test(name));
+      if (tag === "br") out += "<br>";
+      else if (tag === "div" || tag === "p" || tag === "li") out += (out && !out.endsWith("<br>") ? "<br>" : "") + inner;
+      else if (INLINE[tag]) out += inner ? `<${INLINE[tag]}>${inner}</${INLINE[tag]}>` : "";
+      else if (colour) out += inner ? `<span class="${colour}">${inner}</span>` : "";
+      else out += inner;
+    }
+    return out;
+  };
+  return walk(source)
+    .replace(/(<br>)+$/, "")
+    .replace(/^\s+|\s+$/g, "");
+}
+
+/** Puts the caret where the user double-clicked, or at the end of the text. */
+function caret(target, at) {
+  const selection = getSelection();
+  let range = at && document.caretRangeFromPoint?.(at.x, at.y);
+  if (!range || !target.contains(range.startContainer)) {
+    range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+  }
+  selection.removeAllRanges();
+  selection.addRange(range);
 }

@@ -170,6 +170,14 @@ a right click. While a slide is edited it is shown complete, the elements of oth
 and a new shape appears at the current step. Each change is saved to its `.json` file at once,
 and `Ctrl+Z` undoes it. Slides written in code are not edited here.
 
+**Text is written in place.** The Text tool adds a text box (a click, or a drag for its width),
+and a double-click or `Enter` writes in a text, a list or the label of a shape. Formulas are
+typed as `$…$` and drawn when the writing ends (`Esc` or a click elsewhere), and a pasted text
+keeps no formatting. The formatting bar sets the font (text or heading font of the theme), the
+size, bold, italic, underline, a colour of the theme and the alignment. While writing, bold,
+italic, underline and the colour apply to the selected words (`<b>`, `<i>`, `<u>`, a `c-blue`
+class), otherwise to the whole of the selected elements.
+
 **Present** goes back to the slide alone, in fullscreen. The interface never shows in the
 presenter view, the thumbnails or an export. It is the shell of the upcoming visual editor.
 
