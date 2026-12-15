@@ -63,9 +63,10 @@ python3 tools/serve.py                            # → http://localhost:8000/
 Open the printed address: the home page lists every presentation. Click **New presentation**
 to start one from a template, or open the five-slide example in `examples/getting_started/`.
 
-Eleven templates are available, each previewed live in the dialog: Paper (default), Madrid
+Twelve templates are available, each previewed live in the dialog: Paper (default), Madrid
 (the Beamer theme from Overleaf), Metropolis, Swiss, Midnight, Aurora, Editorial, Neo-brutalist,
-Blueprint, Chalkboard and Nord. A template is a stylesheet in `deck/themes/` that restyles the
+Blueprint, Chalkboard, Nord and GrapHiX (research meetings, whose title page lists the agenda as
+green buttons and whose red and green blocks hold what was done and what comes next). A template is a stylesheet in `deck/themes/` that restyles the
 same building blocks (`title`, `cover`, `bullets`, `box` of `deck/components.js`, and the footer).
 
 ### Launch from anywhere (Linux)

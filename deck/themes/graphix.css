@@ -1,0 +1,109 @@
+/*
+ * GrapHiX: research meeting slides. Bold green title over a grey rule, navy body text in
+ * Montserrat, and a two-tone green band along the bottom edge. The title page lists the
+ * agenda as green buttons, and the blocks are underlined headings (red for what was done,
+ * green for what comes next).
+ */
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+
+:root {
+  --paper: #ffffff;
+  --panel: #ffffff;
+  --ink: #000043;
+  --ink-soft: #55556f;
+  --line: #e0e0e0;
+  --blue: #2b7bd6;
+  --blue-fill: rgba(43, 123, 214, 0.14);
+  --blue-soft: #eaf2fb;
+  --green: #1b5e20;
+  --green-fill: rgba(102, 187, 106, 0.22);
+  --red: #e53935;
+  --red-fill: rgba(229, 57, 53, 0.12);
+  --serif: "Montserrat", "Helvetica Neue", Arial, sans-serif;
+  --display: var(--serif);
+  /* band colours: dark structure green and light green */
+  --graphix-dark: #1b5e20;
+  --graphix-light: #66bb6a;
+  --graphix-done: #ff0000;
+  --graphix-next: #6aa84f;
+}
+
+/* Title: bold green, centred, over a light grey rule. */
+.title {
+  top: 52px;
+  color: var(--graphix-dark);
+  font-size: 75px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.title::after {
+  content: "";
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  top: 134px;
+  height: 4px;
+  background: var(--line);
+}
+
+/* Title page: the meeting title on top, the agenda as green buttons in the middle. */
+.cover { inset: 0 0 64px; padding-bottom: 88px; justify-content: flex-start; gap: 50px; }
+/* the buttons are centred in the space left under the rule */
+.cover > :last-child { margin-bottom: auto; }
+.cover-title { display: contents; }
+.cover-heading { margin: 70px 0 auto; color: var(--graphix-dark); font-size: 75px; font-weight: 700; }
+.cover-title::after { position: absolute; left: 96px; right: 96px; top: 214px; width: auto; height: 4px; margin: 0; border-radius: 0; background: var(--line); }
+.cover-subtitle,
+.cover-author,
+.cover-institute,
+.cover-date {
+  box-sizing: border-box;
+  width: 828px;
+  padding: 43px 40px;
+  border-radius: 20px;
+  background: var(--graphix-dark);
+  color: #fff;
+  font-size: 37px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+/* More than two buttons: tighter, so that four still fit under the rule. */
+.cover:has(.cover-institute, .cover-date) { gap: 36px; }
+.cover:has(.cover-institute, .cover-date) > div:not(.cover-title),
+.cover:has(.cover-institute, .cover-date) .cover-subtitle { padding-block: 33px; }
+
+/* Lists: a short green dash before each item. */
+.bullets { font-size: 38px; line-height: 1.3; }
+.bullets li { margin-bottom: 18px; padding-left: 56px; }
+.bullets li::before { left: 4px; top: 0.62em; width: 24px; height: 4px; border-radius: 0; background: var(--graphix-dark); }
+
+/* Blocks: an underlined bold heading over plain text, as in "Objectif :". */
+.box { border: 0; border-radius: 0; background: none; font-size: 38px; line-height: 1.2; }
+.box-title { padding: 0; color: var(--c); font-size: 48px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 8px; }
+.box-body { padding: 4px 0 0; }
+.box-blue { --c: var(--ink); }
+.box-red { --c: var(--graphix-done); }
+.box-green { --c: var(--graphix-next); }
+.box-red .box-title,
+.box-green .box-title { text-decoration: none; }
+
+/* Footer: the two-tone band, with only the page number, in white. */
+.footer {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  padding: 0 40px;
+  box-sizing: border-box;
+  background: linear-gradient(to right, var(--graphix-dark) 0 1340px, var(--graphix-light) 1340px);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+}
+.footer .info,
+.footer .context { visibility: hidden; }
+.footer .page { border-left: 0; color: #fff; }
+.footer .page .total { opacity: 0.8; }
+.footcite { bottom: 84px; }
