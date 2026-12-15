@@ -1,0 +1,10 @@
+{
+  "footer": ["SlideDeck", "Getting started"],
+  "slides": [
+    "pages/cover.js",
+    "pages/timeline.js",
+    "pages/pythagoras.js",
+    "pages/sorting.js",
+    "pages/tools.js"
+  ]
+}

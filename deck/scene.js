@@ -1,0 +1,289 @@
+/**
+ * Slides described as data (`pages/*.json`), for the visual editor and for agents alike.
+ *
+ * A scene is a list of elements (text, shapes, lines, formulas, images) in 1920×1080 stage
+ * pixels. Each element appears at a step (`step`, from 1) with an entrance effect (`enter`)
+ * and may leave at a later one (`exit`). The renderer builds the DOM in its final state and
+ * returns a GSAP timeline whose steps are marked with `pause()`, exactly like a slide written
+ * in code: navigation, presenter view, exports and captures do not tell them apart.
+ *
+ *   {
+ *     "elements": [
+ *       { "id": "t1", "type": "text", "role": "title", "html": "Objective" },
+ *       { "id": "r1", "type": "rect", "x": 200, "y": 300, "w": 500, "h": 280,
+ *         "fill": "blue-fill", "stroke": "blue", "radius": 16, "step": 2, "enter": "pop" },
+ *       { "id": "a1", "type": "arrow", "x1": 700, "y1": 440, "x2": 1000, "y2": 440, "step": 2 },
+ *       { "id": "f1", "type": "tex", "x": 1040, "y": 400, "tex": "h_v^{(k+1)}", "size": 56, "step": 3 }
+ *     ]
+ *   }
+ *
+ * Colours are theme tokens (`blue`, `blue-fill`, `ink`, `ink-soft`, `paper`, `panel`…) or any
+ * CSS colour, and fonts are `serif`, `display` or a CSS font family. In a text, `$…$` and
+ * `$$…$$` are rendered with KaTeX.
+ */
+import { gsap } from "gsap";
+import { tex } from "./components.js";
+import { pause } from "./deck.js";
+
+const NS = "http://www.w3.org/2000/svg";
+/** Theme tokens accepted as bare names in colours (`"fill": "blue-fill"`). */
+const TOKENS = new Set([
+  "ink", "ink-soft", "paper", "panel", "rule",
+  "blue", "green", "red", "blue-fill", "green-fill", "red-fill",
+]);
+const FONTS = { serif: "var(--serif)", display: "var(--display)" };
+const STAGGER = 0.05;
+const EMPTY_STEP = 0.3;
+const ENTER = {
+  fade: { opacity: 0, duration: 0.7 },
+  rise: { opacity: 0, y: 24, duration: 0.8 },
+  pop: { opacity: 0, scale: 0.6, duration: 0.6, ease: "back.out(2)" },
+  slide: { opacity: 0, x: -40, duration: 0.8 },
+  none: { opacity: 0, duration: 0.15, ease: "none" },
+};
+const DEFAULT_ENTER = { text: "rise", bullets: "rise", tex: "rise", image: "fade", rect: "fade", ellipse: "fade", line: "draw", arrow: "draw" };
+
+/** CSS value of a colour: theme token, `var(--…)` or any CSS colour. */
+export function color(value) {
+  if (!value) return "";
+  return TOKENS.has(value) ? `var(--${value})` : value;
+}
+
+const px = (value) => (value === undefined || value === null ? "" : `${value}px`);
+
+/** Slide function `(root) => timeline` for a scene, named after its file for the notes. */
+export function sceneSlide(data, name, base = location.href) {
+  const slide = (root) => renderScene(root, data ?? {}, base).tl;
+  slide.slideName = name;
+  slide.scene = data;
+  return slide;
+}
+
+/**
+ * Builds the scene in `root` and returns `{ tl, nodes }`, `nodes` mapping element ids to
+ * their DOM node (used by the editor to select and move them).
+ */
+export function renderScene(root, data, base = location.href) {
+  root.classList.add("scene");
+  if (data.background) root.style.background = color(data.background);
+  const nodes = new Map();
+  const built = (data.elements ?? [])
+    .filter((element) => element && RENDER[element.type])
+    .map((element) => {
+      const node = RENDER[element.type](root, element, base);
+      node.classList.add("el", `el-${element.type}`);
+      if (element.id) {
+        node.dataset.id = element.id;
+        nodes.set(element.id, node);
+      }
+      if (element.rotate) gsap.set(node, { rotation: element.rotate });
+      if (element.opacity !== undefined) node.style.opacity = element.opacity;
+      return { element, node };
+    });
+  const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
+  const last = Math.max(1, ...built.map(({ element }) => Math.max(step(element.step), element.exit ? step(element.exit) : 1)));
+  for (let s = 1; s <= last; s++) {
+    // Exits of this step come first, right after the previous stop.
+    let at = tl.duration();
+    const leaving = built.filter(({ element }) => element.exit && s > 1 && step(element.exit) === s);
+    if (leaving.length) {
+      tl.to(leaving.map(({ node }) => node), { opacity: 0, duration: 0.4, ease: "power2.in" }, at);
+      at += 0.2;
+    }
+    built.filter(({ element }) => step(element.step) === s).forEach(({ element, node }, k) => enter(tl, node, element, at + STAGGER * k));
+    if (tl.duration() <= at) tl.to({}, { duration: EMPTY_STEP }, at);
+    pause(tl);
+  }
+  return { tl, nodes };
+}
+
+const step = (value) => Math.max(1, Math.round(Number(value) || 1));
+
+function enter(tl, node, element, at) {
+  const kind = element.enter ?? DEFAULT_ENTER[element.type] ?? "fade";
+  if (kind === "draw") {
+    const paths = [...node.querySelectorAll("[data-draw]")];
+    if (paths.length) {
+      for (const path of paths) {
+        const length = path.getTotalLength();
+        gsap.set(path, { strokeDasharray: length, strokeDashoffset: length });
+      }
+      tl.to(paths, { strokeDashoffset: 0, duration: 0.8, ease: "power2.inOut" }, at);
+      const heads = node.querySelectorAll("[data-head]");
+      if (heads.length) tl.from(heads, { opacity: 0, duration: 0.2 }, at + 0.6);
+      return;
+    }
+  }
+  tl.from(node, { ...(ENTER[kind] ?? ENTER.fade) }, at);
+}
+
+// ---------- elements ----------
+
+/** Absolutely positioned box of an element. */
+function box(root, element, tag = "div") {
+  const node = document.createElement(tag);
+  Object.assign(node.style, { position: "absolute", left: px(element.x), top: px(element.y), width: px(element.w), height: px(element.h) });
+  root.appendChild(node);
+  return node;
+}
+
+/** Text style shared by text elements and the label of a shape. */
+function textStyle(node, element) {
+  Object.assign(node.style, {
+    fontFamily: FONTS[element.font] ?? element.font ?? "",
+    fontSize: px(element.size),
+    color: color(element.color),
+    textAlign: element.align ?? "",
+    lineHeight: element.lineHeight ?? "",
+    fontWeight: element.bold ? "600" : "",
+    fontStyle: element.italic ? "italic" : "",
+    textDecoration: element.underline ? "underline" : "",
+  });
+}
+
+/** `$…$` (inline) and `$$…$$` (display) rendered with KaTeX, `\$` kept as a dollar. */
+export function richText(html = "") {
+  return html
+    .replace(/\\\$/g, "\u0000")
+    .replace(/\$\$([\s\S]+?)\$\$|\$([^$]+?)\$/g, (_, display, inline) => tex(decode(display ?? inline), Boolean(display)))
+    .replace(/\u0000/g, "$");
+}
+
+function decode(html) {
+  const area = document.createElement("textarea");
+  area.innerHTML = html;
+  return area.value;
+}
+
+/** Vertical alignment of a text box: top (default), middle or bottom. */
+function valign(node, element) {
+  if (!element.valign || element.valign === "top") return;
+  Object.assign(node.style, { display: "flex", flexDirection: "column", justifyContent: element.valign === "middle" ? "center" : "flex-end" });
+}
+
+function text(root, element) {
+  // A title takes the theme's place and look, unless it is placed by hand.
+  if (element.role === "title") {
+    const node = document.createElement("div");
+    node.className = "title";
+    node.innerHTML = richText(element.html);
+    root.appendChild(node);
+    for (const key of ["x", "y", "w", "h"]) if (element[key] !== undefined) node.style[{ x: "left", y: "top", w: "width", h: "height" }[key]] = px(element[key]);
+    textStyle(node, element);
+    return node;
+  }
+  const node = box(root, element);
+  textStyle(node, element);
+  valign(node, element);
+  node.innerHTML = valignWrap(element, richText(element.html));
+  return node;
+}
+
+/** Flex alignment needs the content in a single child. */
+const valignWrap = (element, html) => (element.valign && element.valign !== "top" ? `<div>${html}</div>` : html);
+
+function bullets(root, element) {
+  const node = document.createElement("ul");
+  node.className = "bullets";
+  Object.assign(node.style, { left: px(element.x), top: px(element.y), width: px(element.w) });
+  textStyle(node, element);
+  for (const html of element.items ?? []) {
+    const item = document.createElement("li");
+    item.innerHTML = richText(html);
+    node.appendChild(item);
+  }
+  root.appendChild(node);
+  return node;
+}
+
+function formula(root, element) {
+  const node = box(root, element);
+  textStyle(node, element);
+  valign(node, element);
+  node.innerHTML = valignWrap(element, tex(element.tex ?? "", element.display !== false));
+  return node;
+}
+
+function image(root, element, base) {
+  const node = box(root, element, "img");
+  node.src = new URL(element.src ?? "", base).href;
+  node.alt = element.alt ?? "";
+  node.draggable = false;
+  node.style.objectFit = element.fit ?? "contain";
+  return node;
+}
+
+function svgNode(parent, tag, attrs) {
+  const node = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attrs)) if (value !== undefined && value !== "") node.setAttribute(key, value);
+  parent.appendChild(node);
+  return node;
+}
+
+/** Stroke style of shapes and lines. */
+function stroke(element, fallback) {
+  const width = element.strokeWidth ?? 3;
+  const dash = element.dash === "dashed" ? `${width * 4} ${width * 3}` : element.dash === "dotted" ? `0 ${width * 2.5}` : "";
+  return {
+    stroke: color(element.stroke ?? fallback) || "none",
+    "stroke-width": width,
+    "stroke-dasharray": dash,
+    "stroke-linecap": element.dash === "dotted" ? "round" : "",
+  };
+}
+
+function shape(root, element) {
+  const node = box(root, element);
+  const w = element.w ?? 0;
+  const h = element.h ?? 0;
+  const svg = svgNode(node, "svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}`, overflow: "visible" });
+  Object.assign(svg.style, { position: "absolute", inset: "0", overflow: "visible" });
+  const line = stroke(element, "ink");
+  const inset = element.stroke === "none" ? 0 : line["stroke-width"] / 2;
+  const fill = { fill: color(element.fill) || "none" };
+  if (element.type === "ellipse") svgNode(svg, "ellipse", { cx: w / 2, cy: h / 2, rx: Math.max(0, w / 2 - inset), ry: Math.max(0, h / 2 - inset), ...fill, ...line });
+  else svgNode(svg, "rect", { x: inset, y: inset, width: Math.max(0, w - 2 * inset), height: Math.max(0, h - 2 * inset), rx: element.radius ?? 0, ...fill, ...line });
+  // A shape may carry a centred label.
+  if (element.html) {
+    const label = document.createElement("div");
+    Object.assign(label.style, { position: "absolute", inset: "0", display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 24px", textAlign: "center" });
+    textStyle(label, { align: "center", ...element });
+    label.innerHTML = `<div>${richText(element.html)}</div>`;
+    node.appendChild(label);
+  }
+  return node;
+}
+
+/**
+ * Line or arrow from (x1, y1) to (x2, y2). Its box wraps the segment with a margin, as a
+ * horizontal or vertical line would otherwise have an empty box, which is not painted.
+ */
+function segment(root, element) {
+  const { x1 = 0, y1 = 0, x2 = 0, y2 = 0 } = element;
+  const line = stroke(element, "ink");
+  const head = element.type === "arrow" ? Math.max(12, line["stroke-width"] * 4.5) : 0;
+  const pad = Math.ceil(head / 2 + line["stroke-width"]);
+  const left = Math.min(x1, x2) - pad;
+  const top = Math.min(y1, y2) - pad;
+  const w = Math.abs(x2 - x1) + 2 * pad;
+  const h = Math.abs(y2 - y1) + 2 * pad;
+  const node = box(root, { x: left, y: top, w, h });
+  const svg = svgNode(node, "svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}`, overflow: "visible" });
+  Object.assign(svg.style, { position: "absolute", inset: "0", overflow: "visible" });
+  const a = [x1 - left, y1 - top];
+  const b = [x2 - left, y2 - top];
+  // The shaft stops at the base of the head, which is drawn as a filled triangle.
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const end = [b[0] - u[0] * head * 0.8, b[1] - u[1] * head * 0.8];
+  svgNode(svg, "line", { x1: a[0], y1: a[1], x2: end[0], y2: end[1], ...line, "data-draw": "" });
+  if (head) {
+    const n = [-u[1], u[0]];
+    const base = [b[0] - u[0] * head, b[1] - u[1] * head];
+    const points = [b, [base[0] + n[0] * head * 0.45, base[1] + n[1] * head * 0.45], [base[0] - n[0] * head * 0.45, base[1] - n[1] * head * 0.45]];
+    svgNode(svg, "polygon", { points: points.map((p) => p.join(",")).join(" "), fill: line.stroke, "data-head": "" });
+  }
+  return node;
+}
+
+const RENDER = { text, bullets, tex: formula, image, rect: shape, ellipse: shape, line: segment, arrow: segment };

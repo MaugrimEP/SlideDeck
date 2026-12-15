@@ -6,6 +6,7 @@
  * as data: URLs, which avoids any relative resolution outside the server.
  */
 import { bibliography } from "./bib.js";
+import { currentManifest } from "./manifest.js";
 import { UI_STYLES } from "./ui.js";
 
 const IMAGE = /\.(svg|png|jpe?g|gif|webp)$/i;
@@ -52,6 +53,7 @@ export async function exportHtml({ slides, onProgress = () => {} }) {
   const mapNode = page.querySelector('script[type="importmap"]');
   const imports = mapNode ? JSON.parse(mapNode.textContent).imports ?? {} : {};
   const bundle = new Bundle(imports, base, warnings);
+  const embedded = await embedManifest(page, warnings);
   for (const script of page.querySelectorAll('script[type="module"]')) {
     script.textContent = await bundle.rewrite(script.textContent, base);
   }
@@ -78,12 +80,59 @@ export async function exportHtml({ slides, onProgress = () => {} }) {
     `window.__DECK_NOTES__ = ${safe(notes)};`,
     `window.__DECK_HIDDEN__ = ${safe(hidden)};`,
     `window.__DECK_BIB__ = ${safe({ file, project, cited, usage: {}, entries: entries.filter((e) => cited.includes(e.key)) })};`,
+    ...(embedded ? [`window.__DECK_MANIFEST__ = ${safe(embedded.manifest)};`, `window.__DECK_SCENES__ = ${safe(embedded.scenes)};`] : []),
   ].join("\n");
   page.head.prepend(flag);
 
   onProgress("Assemblage…");
   const html = `<!doctype html>\n${page.documentElement.outerHTML}`;
   return { blob: new Blob([html], { type: "text/html" }), warnings, size: html.length };
+}
+
+/**
+ * A deck read from slides.json loads its slides with dynamic imports, which the bundle cannot
+ * follow. A module script placed before the page's own imports them statically and hands them
+ * to deck/manifest.js (`window.__DECK_MODULES__`), while the manifest and the scenes, with
+ * their images inlined, travel as data. Returns null for a deck listed in index.html.
+ */
+async function embedManifest(page, warnings) {
+  const loaded = currentManifest();
+  if (!loaded) return null;
+  const sources = new Set();
+  for (const entry of loaded.entries) {
+    sources.add(entry.src);
+    if (entry.context?.src) sources.add(entry.context.src);
+  }
+  const modules = [...sources].filter((src) => !src.endsWith(".json"));
+  const scenes = {};
+  for (const src of [...sources].filter((src) => src.endsWith(".json"))) {
+    try {
+      scenes[src] = await inlineSceneImages(JSON.parse(await text(new URL(src, loaded.base))), loaded.base, warnings);
+    } catch {
+      warnings.push(`scene not inlined: ${src}`);
+    }
+  }
+  const script = page.createElement("script");
+  script.type = "module";
+  script.textContent = [
+    ...modules.map((src, i) => `import * as m${i} from ${JSON.stringify(`./${src}`)};`),
+    `window.__DECK_MODULES__ = { ${modules.map((src, i) => `${JSON.stringify(src)}: m${i}`).join(", ")} };`,
+  ].join("\n");
+  page.querySelector('script[type="module"]')?.before(script) ?? page.body.appendChild(script);
+  return { manifest: loaded.manifest, scenes };
+}
+
+/** Image elements of a scene, with their file as a data: URL. */
+async function inlineSceneImages(scene, base, warnings) {
+  for (const element of scene.elements ?? []) {
+    if (element.type !== "image" || !element.src || element.src.startsWith("data:")) continue;
+    try {
+      element.src = await asDataUrl(new URL(element.src, base));
+    } catch {
+      warnings.push(`image not inlined: ${element.src}`);
+    }
+  }
+  return scene;
 }
 
 class Bundle {

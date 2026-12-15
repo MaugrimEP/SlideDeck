@@ -138,7 +138,17 @@ def cited_keys(project: Path) -> list[str]:
 
 
 def slides_of(project: Path) -> list[tuple[str, str]]:
-    """(file, exported name) of each slide, in the order given to startDeck in index.html."""
+    """(file, exported name) of each slide, from slides.json or the startDeck list of index.html."""
+    manifest = project / "slides.json"
+    if manifest.is_file():
+        try:
+            entries = json.loads(manifest.read_text()).get("slides", [])
+        except ValueError:
+            return []
+        entries = [
+            {"src": e} if isinstance(e, str) else e for e in entries if isinstance(e, (str, dict))
+        ]
+        return [(e.get("src", ""), e.get("export", "default")) for e in entries]
     index = (project / "index.html").read_text(errors="ignore")
     names: dict[str, tuple[str, str]] = {}
     for spec, file in IMPORT.findall(index):

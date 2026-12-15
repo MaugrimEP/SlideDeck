@@ -243,8 +243,9 @@ All of them can be changed in **Options → Shortcuts**.
 
 ## Writing slides
 
-A presentation is a folder in which `index.html` lists the slides and the footer, while each
-slide lives in `pages/`. A slide builds its content **in its final state**, then describes how it appears:
+A presentation is a folder in which `slides.json` gives the order of the slides and the
+footer, while each slide lives in `pages/`. A slide builds its content **in its final state**,
+then describes how it appears:
 
 ```js
 import { gsap } from "gsap";
@@ -269,6 +270,42 @@ captures are exact. Shared building blocks (SVG, labels, KaTeX, arrows) are in
 [`deck/components.js`](deck/components.js), and colours come from the theme
 ([`deck/theme.css`](deck/theme.css)). The full rules (structure, design, motion) are in
 [`AGENTS.md`](AGENTS.md).
+
+**The order of the slides** lives in `slides.json`, next to `index.html`, which only calls
+`startDeck()`. An entry is a path, or an object for a named export, a factory or a footer context:
+
+```json
+{
+  "footer": ["Ada Lovelace", "My talk", "17/12/2026"],
+  "slides": [
+    "pages/cover.js",
+    { "src": "pages/plan.js", "export": "recap", "args": [1] },
+    { "src": "pages/mpnn.js", "context": { "src": "helpers.js", "export": "where", "args": [1] } },
+    "pages/objective.json"
+  ]
+}
+```
+
+Presentations made before this file existed list their slides in `index.html`, which still
+works. `python3 tools/migrate.py <presentation>` moves that list to `slides.json`.
+
+**Slides described as data.** A slide can also be a `pages/*.json` file, a list of elements
+(text, bullets, rectangles, ellipses, lines, arrows, formulas, images) in stage pixels, each
+appearing at a step with an entrance effect. This is the format of the upcoming visual editor,
+and an agent can write it too. See [`deck/scene.js`](deck/scene.js) for every property:
+
+```json
+{
+  "elements": [
+    { "id": "t1", "type": "text", "role": "title", "html": "Objective" },
+    { "id": "x1", "type": "text", "x": 160, "y": 240, "w": 1600, "h": 120, "size": 40,
+      "html": "A <b>bold</b> word and a formula $e^{i\\pi} + 1 = 0$" },
+    { "id": "r1", "type": "rect", "x": 160, "y": 420, "w": 480, "h": 280, "radius": 18,
+      "fill": "blue-fill", "stroke": "blue", "html": "A box", "step": 2, "enter": "pop" },
+    { "id": "a1", "type": "arrow", "x1": 680, "y1": 560, "x2": 940, "y2": 560, "step": 2 }
+  ]
+}
+```
 
 **Citations** use the author-year style. `cite()` and `citet()` return HTML to put in any text,
 `footcite()` writes the source of a slide above the footer, and `references()` builds the
@@ -324,19 +361,21 @@ SlideDeck is designed to be authored with a coding agent (Claude Code, Codex…)
 | `.venv/bin/python tools/review.py <presentation> [--clear]` | Edit-mode feedback → `.inspection/review/review.md` and annotated captures. |
 | `.venv/bin/python tools/gif.py <presentation> [--slide 3 5] [--combined]` | Animated GIFs (`--fps`, `--width`, `--hold`, `--once`). |
 | `python3 tools/bib.py <presentation> [--add DOI arXiv file.bib…]` | Shared bibliography: file used, cited keys (unknown ones flagged), additions. |
+| `python3 tools/migrate.py <presentation…> [--check]` | Moves the slide list of an older `index.html` to `slides.json`. |
 
 ## Project layout
 
 ```text
 deck/            the shared engine
                  deck.js (navigation), components.js, theme.css, themes/*.css (templates)
+                 manifest.js (slides.json), scene.js (slides described as data)
                  options.*, pen.js, laser.js, presenter.js + notes.js, overview.js,
                  export.js (HTML), print.js (PDF), review.* (edit mode), home.*, i18n.js,
                  bib.js + bibliography.js (citations and the b window)
 tools/           serve.py · slidedeck (launcher) · tray.py (top bar icon) · library.py · capture.py · review.py · gif.py
-                 new.py · bib.py
+                 new.py · bib.py · migrate.py
 templates/       starting point for new presentations
-presentations/   <year>/<name>/ index.html · pages/*.js · assets/ · meta.json · notes.json
+presentations/   <year>/<name>/ index.html · slides.json · pages/*.js|json · assets/ · meta.json · notes.json
                  references.bib (bibliography shared by every presentation)
                  (ignored by Git, so you can keep it in a repository of its own)
 examples/        <name>/ a bundled example, shown on the home page like your presentations

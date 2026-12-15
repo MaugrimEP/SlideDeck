@@ -2,6 +2,7 @@ import { gsap } from "gsap";
 import { loadBibliography } from "./bib.js";
 import { createBibliography } from "./bibliography.js";
 import { createLaser } from "./laser.js";
+import { loadManifest } from "./manifest.js";
 import { mountSlide, renderFooter, setPage, setTotal } from "./mount.js";
 import { createNotes, noteKeys } from "./notes.js";
 import { createOptions } from "./options.js";
@@ -50,10 +51,19 @@ export async function fontsReady() {
 
 /**
  * Starts the presentation: each slide is a function (element) => GSAP timeline.
+ * Without a list, the slides and the footer are read from `slides.json` (deck/manifest.js),
+ * which the visual editor can rewrite. A list given here is still accepted.
  * The shared bibliography is loaded first, so that `cite()` can format its labels.
  */
-export async function startDeck(allSlides, { footer } = {}) {
+export async function startDeck(list, config = {}) {
   await loadBibliography();
+  let allSlides = list;
+  let { footer } = Array.isArray(list) ? config : (list ?? {});
+  if (!Array.isArray(list)) {
+    const manifest = await loadManifest();
+    allSlides = manifest.slides;
+    footer ??= manifest.footer;
+  }
   // HTML export: only the chosen slides are kept, with their original numbers.
   const kept = window.__DECK_EXPORT__?.slides?.filter((n) => n >= 1 && n <= allSlides.length);
   const numbers = kept?.length ? kept : allSlides.map((_, i) => i + 1);
