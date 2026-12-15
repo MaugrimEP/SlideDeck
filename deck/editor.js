@@ -229,13 +229,13 @@ const STUB = { area: () => null, active: () => false, editing: () => false, togg
  * slides skipped when presenting. `extraInset()`: width taken on the right by another panel
  * (edit-mode comments). `onLayout()`: the stage must be fitted again.
  */
-export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild }) {
+export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf }) {
   if (!editorAvailable()) return STUB;
   loadStyle("editor.css");
   const state = { active: remembered(ACTIVE_KEY, false), panel: remembered(PANEL_KEY, false), index: 0, step: 0, steps: 1, menu: null };
   // Updated in place when slides.json is read again (`rebuild`).
   const entries = [...(currentManifest()?.entries ?? [])];
-  const ops = createSlideOps({ onChange: rebuild });
+  const ops = createSlideOps({ onChange: rebuild, stateOf });
   /** The film strip has the keyboard focus (Delete removes the current slide), as in Google Slides. */
   let filmFocus = false;
   const canvas = createCanvas({
@@ -354,10 +354,17 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       .join("");
     frames.splice(0, frames.length, ...film.querySelectorAll(".ed-frame"));
     frames.forEach((frame, i) => {
-      const mini = kept.get(JSON.stringify(entries[i] ?? i));
-      if (!mini) return;
-      // A slide pasted twice: the second one gets a copy of the drawing.
-      frame.querySelector(".ed-thumb").appendChild(mini.isConnected ? mini.cloneNode(true) : mini);
+      const key = JSON.stringify(entries[i] ?? i);
+      const old = kept.get(key);
+      if (!old) return;
+      // A new mini stage, fitted to its frame, takes the drawing. A slide that appears twice
+      // gets a copy for the second frame.
+      const mini = miniStage(frame.querySelector(".ed-thumb"));
+      if (old.used) mini.append(...[...old.used.childNodes].map((node) => node.cloneNode(true)));
+      else {
+        mini.append(...old.childNodes);
+        old.used = mini;
+      }
       built.add(i);
     });
     observed = false;

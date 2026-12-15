@@ -254,19 +254,29 @@ export async function startDeck(list, config = {}) {
     /** A scene was saved: the presenter window loads it again. */
     onSaved: () => presenter.reloadPeers(state.index, state.step),
     rebuild,
+    /** Notes, hidden state and comments of a slide, which an undo gives back. */
+    stateOf: (index) => ({ notes: notes.stateOf(index), review: review.stateOf(index) }),
   });
 
   /**
    * slides.json changed (visual editor): the slides are read again and every list of the deck
-   * is updated in place, without reloading the page. The presenter window reloads.
+   * is updated in place, without reloading the page. The presenter window reloads. The slide
+   * now at `i` was at `origin[i]` (-1: new), so that its notes and comments follow it, and
+   * `restore` gives back those of slides that come back (undo of a deletion).
    */
-  async function rebuild(focus) {
+  async function rebuild(focus, { origin, restore = {} } = {}) {
+    const before = [...keys];
     const fresh = await loadManifest();
     allSlides = fresh.slides;
     slides.splice(0, slides.length, ...allSlides);
     numbers.splice(0, numbers.length, ...allSlides.map((_, i) => i + 1));
     names.splice(0, names.length, ...slides.map(nameOf));
     keys.splice(0, keys.length, ...noteKeys(names));
+    if (origin) {
+      notes.remap(origin, before);
+      review.remap(origin, Object.fromEntries(Object.entries(restore).map(([i, state]) => [i, state?.review])));
+      for (const [i, state] of Object.entries(restore)) if (state?.notes) notes.setState(Number(i), state.notes);
+    }
     document.documentElement.style.setProperty("--total", `"${allSlides.length}"`);
     setTotal(allSlides.length);
     // Pen strokes are kept by slide position, which has changed.

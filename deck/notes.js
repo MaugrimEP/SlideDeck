@@ -74,6 +74,11 @@ export function createNotes(keys) {
     }
   }
 
+  function save() {
+    clearTimeout(timer);
+    timer = setTimeout(() => flush(), SAVE_DELAY);
+  }
+
   return {
     ready,
     onLoad: (fn) => listeners.add(fn),
@@ -88,12 +93,40 @@ export function createNotes(keys) {
     all: () => ({ ...notes }),
     isHidden: (index) => hidden.has(keys[index]),
     /** Hides or shows a slide and saves it (no save when `save` is false: received change). */
-    setHidden(index, on, save = true) {
+    setHidden(index, on, write = true) {
       if (on) hidden.add(keys[index]);
       else hidden.delete(keys[index]);
-      if (!save) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => flush(), SAVE_DELAY);
+      if (write) save();
+    },
+    /** Note and hidden state of a slide, to be given back by `setState`. */
+    stateOf: (index) => ({ note: notes[keys[index]], hidden: hidden.has(keys[index]) }),
+    setState(index, { note, hidden: on } = {}) {
+      if (note) notes[keys[index]] = note;
+      else delete notes[keys[index]];
+      if (on) hidden.add(keys[index]);
+      else hidden.delete(keys[index]);
+      save();
+    },
+    /**
+     * The slides changed: `keys` already holds the new keys, `before` the old ones, and the
+     * slide now at `i` was at `origin[i]` (-1 for a new slide, which starts without a note).
+     * A key that matched no slide is kept as it is.
+     */
+    remap(origin, before) {
+      if (!Object.keys(notes).length && !hidden.size) return;
+      const old = new Set(before);
+      const nextNotes = Object.fromEntries(Object.entries(notes).filter(([key]) => !old.has(key)));
+      const nextHidden = new Set([...hidden].filter((key) => !old.has(key)));
+      origin.forEach((from, i) => {
+        delete nextNotes[keys[i]];
+        nextHidden.delete(keys[i]);
+        if (from < 0) return;
+        if (notes[before[from]]) nextNotes[keys[i]] = notes[before[from]];
+        if (hidden.has(before[from])) nextHidden.add(keys[i]);
+      });
+      notes = nextNotes;
+      hidden = nextHidden;
+      save();
     },
     /** Hidden slides, as keys (sent to the other window, embedded in an export). */
     hiddenKeys: () => [...hidden],

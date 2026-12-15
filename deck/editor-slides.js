@@ -5,6 +5,10 @@
  * the deck read it again in place, without reloading the page (the presenter window reloads).
  * It is first recorded in an undo stack kept in sessionStorage, which stores the previous order
  * and the previous content of every scene file it wrote or deleted.
+ *
+ * Notes, hidden slides and comments follow their slide: each operation says where every slide
+ * comes from (`origin`, an old position or -1 for a new slide, which starts without notes),
+ * and an undo gives back those of a deleted slide.
  */
 import { readClipboard, writeClipboard } from "./editor-canvas.js";
 import { currentManifest, normalize, sceneName } from "./manifest.js";
@@ -35,8 +39,12 @@ export const LAYOUTS = {
 };
 export const DEFAULT_LAYOUT = "title-text";
 
-/** `onChange(focus)`: slides.json was written, the deck reads it again and shows `focus`. */
-export function createSlideOps({ onChange }) {
+/**
+ * `onChange(focus, { origin, restore })`: slides.json was written, the deck reads it again,
+ * moves the notes of each slide from `origin[i]` to `i`, puts back `restore` (position → what
+ * `stateOf` returned) and shows `focus`. `stateOf(index)`: notes and comments of a slide.
+ */
+export function createSlideOps({ onChange, stateOf }) {
   // The manifest is read again after each operation: always take the latest one.
   const manifest = () => currentManifest()?.manifest;
   const base = currentManifest()?.base ?? location.href;
@@ -58,11 +66,16 @@ export function createSlideOps({ onChange }) {
    * Applies an operation: scene files first (`files`: src → data, null deletes), then the new
    * order. `undo` holds what restores the previous state, `focus` the slide to show after it.
    */
-  async function commit(slides, { files = {}, undo, focus, message }) {
+  async function commit(slides, { files = {}, undo, focus, message, origin, restore }) {
     for (const [src, data] of Object.entries(files)) await post("__scene", { src, data });
-    if (undo) pushUndo(undo);
+    if (undo) {
+      // What the operation removes comes back with the undo.
+      undo.origin = origin;
+      undo.lost = Object.fromEntries(positions(raw().length).filter((i) => !origin.includes(i)).map((i) => [i, stateOf(i)]));
+      pushUndo(undo);
+    }
     await post("__slides", { ...manifest(), slides });
-    await onChange(focus);
+    await onChange(focus, { origin, restore });
     return message;
   }
 
@@ -83,8 +96,10 @@ export function createSlideOps({ onChange }) {
     async add(layout, at) {
       const { src } = await post("__scene", { data: { layout, elements: LAYOUTS[layout](content) } });
       const slides = raw();
+      const origin = positions(slides.length);
       slides.splice(at, 0, src);
-      return commit(slides, { undo: await snapshot([], [src]), focus: at, message: "added" });
+      origin.splice(at, 0, -1);
+      return commit(slides, { undo: await snapshot([], [src]), focus: at, message: "added", origin });
     },
 
     /** Copy placed after the slide: a new file for a scene, the same entry for code. */
@@ -100,19 +115,23 @@ export function createSlideOps({ onChange }) {
         created = [answer.src];
       }
       const undo = await snapshot([], created);
+      const origin = positions(slides.length);
       slides.splice(index + 1, 0, copy);
-      return commit(slides, { undo, focus: index + 1, message: "duplicated" });
+      origin.splice(index + 1, 0, -1);
+      return commit(slides, { undo, focus: index + 1, message: "duplicated", origin });
     },
 
     /** Removes the slide. A scene file no other entry uses is deleted (and restored by undo). */
     async remove(index) {
       const slides = raw();
       if (slides.length <= 1) return;
+      const origin = positions(slides.length);
+      origin.splice(index, 1);
       const [entry] = slides.splice(index, 1);
       const src = normalize(entry).src;
       const orphan = isScene(entry) && !slides.some((other) => normalize(other).src === src);
       const undo = await snapshot(orphan ? [src] : []);
-      return commit(slides, { files: orphan ? { [src]: null } : {}, undo, focus: Math.min(index, slides.length - 1), message: "deleted" });
+      return commit(slides, { files: orphan ? { [src]: null } : {}, undo, focus: Math.min(index, slides.length - 1), message: "deleted", origin });
     },
 
     /** Moves the slide at `from` so that it ends at position `to`. */
@@ -121,8 +140,10 @@ export function createSlideOps({ onChange }) {
       to = Math.min(Math.max(to, 0), slides.length - 1);
       if (from === to) return;
       const undo = await snapshot();
+      const origin = positions(slides.length);
       slides.splice(to, 0, ...slides.splice(from, 1));
-      return commit(slides, { undo, focus: to, message: "moved" });
+      origin.splice(to, 0, ...origin.splice(from, 1));
+      return commit(slides, { undo, focus: to, message: "moved", origin });
     },
 
     /** Copies the slide to the editor's clipboard (a scene travels with its content). */
@@ -155,8 +176,10 @@ export function createSlideOps({ onChange }) {
         created = [answer.src];
       } else if (clip.path !== location.pathname) throw new Error("code-elsewhere");
       const undo = await snapshot([], created);
+      const origin = positions(slides.length);
       slides.splice(at, 0, entry);
-      return commit(slides, { undo, focus: at, message: "pasted" });
+      origin.splice(at, 0, -1);
+      return commit(slides, { undo, focus: at, message: "pasted", origin });
     },
 
     /** Cut: copy, then delete. */
@@ -174,7 +197,9 @@ export function createSlideOps({ onChange }) {
       if (!last) return;
       remember(UNDO_KEY, list);
       const focus = Math.min(last.focus ?? currentIndex(), last.slides.length - 1);
-      return commit(last.slides, { files: last.files, focus, message: "undone" });
+      // The inverse of the operation: each restored slide comes from where it was moved to.
+      const origin = last.origin ? positions(last.slides.length).map((i) => last.origin.indexOf(i)) : undefined;
+      return commit(last.slides, { files: last.files, focus, message: "undone", origin, restore: last.lost });
     },
 
     /** Moves the slide list of index.html to slides.json, which makes the operations possible. */
@@ -184,6 +209,9 @@ export function createSlideOps({ onChange }) {
     },
   };
 }
+
+/** [0, 1, …, n − 1]: every slide stays where it is. */
+const positions = (n) => Array.from({ length: n }, (_, i) => i);
 
 const currentIndex = () => Number(location.hash.match(/^#\/(\d+)/)?.[1] ?? 1) - 1;
 

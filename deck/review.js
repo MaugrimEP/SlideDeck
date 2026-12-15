@@ -414,6 +414,26 @@ export function createReview(stage, { names, goto, onLayout }) {
       live = null;
       render();
     },
+    /** Comments of a slide, to be given back by `remap`. */
+    stateOf: (index) => structuredClone(data.slides[String(index + 1)]),
+    /**
+     * The slides changed (visual editor): the comments of the slide now at `i` were under
+     * `origin[i]` (-1 for a new slide). `restore` gives back those of a deleted slide.
+     */
+    remap(origin, restore = {}) {
+      // Nothing to move: no feedback.json is written.
+      if (!Object.keys(data.slides).length && !Object.values(restore).some(Boolean)) return;
+      const slides = {};
+      origin.forEach((from, i) => {
+        const slide = from < 0 ? restore[i] : data.slides[String(from + 1)];
+        if (slide) slides[String(i + 1)] = { ...slide, name: names[i] || "" };
+      });
+      data.slides = slides;
+      // Its undo steps hold the old numbering.
+      history = [];
+      save();
+      render();
+    },
     /** Handles edit-mode keys and returns true when the key is consumed. */
     handleKey(event) {
       const key = event.key.toLowerCase();
