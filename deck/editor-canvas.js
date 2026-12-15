@@ -48,6 +48,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   const history = new Map();
   let lastNudge = 0;
   let saveTimer = null;
+  let pending = -1;
 
   // ---------- data ----------
 
@@ -115,10 +116,13 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   /** The scene and the selection, as Ctrl+Z restores them. */
   const record = () => JSON.stringify({ scene: scene(), selection: state.selection });
 
+  // Element history of each slide, by file: it follows the slide when the order changes.
+  const historyKey = (index = position().index) => entries[index]?.src;
+
   function remember(snapshot = record()) {
-    const { index } = position();
-    if (!history.has(index)) history.set(index, []);
-    const list = history.get(index);
+    const key = historyKey();
+    if (!history.has(key)) history.set(key, []);
+    const list = history.get(key);
     list.push(snapshot);
     if (list.length > HISTORY_LIMIT) list.shift();
   }
@@ -127,8 +131,18 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   function changed() {
     const { index } = position();
     refresh();
+    // A change waiting for another slide is written at once.
+    if (saveTimer && pending !== index) flush();
     clearTimeout(saveTimer);
+    pending = index;
     saveTimer = setTimeout(() => save(index), SAVE_DELAY);
+  }
+
+  /** Writes the change still waiting, if any, at once. */
+  async function flush() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    await save(pending);
   }
 
   async function save(index) {
@@ -579,7 +593,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   }
 
   function undo() {
-    const list = history.get(position().index);
+    const list = history.get(historyKey());
     if (!state.on || !list?.length) return false;
     restore(list.pop());
     changed();
@@ -611,7 +625,14 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     canPaste: () => state.on && readClipboard()?.kind === "elements",
     undo,
     /** Element changes of the current slide that Ctrl+Z can undo. */
-    hasHistory: () => (history.get(position().index)?.length ?? 0) > 0,
+    hasHistory: () => (history.get(historyKey())?.length ?? 0) > 0,
+    /** The slides were read again: the selection belonged to the previous slide. */
+    rebuild() {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      state.selection = [];
+      state.hover = null;
+    },
     /** Element keys. Returns true when the key is consumed. */
     handleKey(event) {
       if (!state.on) return false;
@@ -660,9 +681,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     /** Redraws the selection (the stage was resized). */
     relayout: () => draw(),
     /** Saves at once (leaving the page). */
-    flush() {
-      if (saveTimer) clearTimeout(saveTimer), save(position().index);
-    },
+    flush,
   };
 }
 

@@ -155,8 +155,9 @@ right click on a thumbnail or the keys of Google Slides. After a click in the fi
 duplicates it, `Del` deletes it and `Ctrl+↑` / `Ctrl+↓` move it, while `Ctrl+M` adds a slide.
 Slides are also dragged in the film strip to change their order. A new slide is a
 scene (`pages/slide-N.json`) with the layout you pick: title and text, two columns, title only,
-section header or blank. Each change rewrites `slides.json`, the open windows reload on the
-slide that was touched, and `Ctrl+Z` undoes it (several times, even after the reload). An older
+section header or blank. Each change rewrites `slides.json` and the page follows without
+reloading, while the presenter window reloads on the same slide. `Ctrl+Z` undoes the changes
+one after the other, even after a reload of the page. An older
 presentation that lists its slides in `index.html` is converted from the Slide menu first.
 
 **Elements of a visual slide are edited directly.** Click to select (Shift+click or a marquee

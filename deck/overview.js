@@ -14,13 +14,20 @@ export function createOverview({ slides, numbers, names, current, onPick, isHidd
   const root = document.createElement("div");
   root.className = "ov-backdrop";
   root.style.display = "none"; // until options.css is loaded
-  root.innerHTML = `
-    <header class="ov-head"><strong>${t("overview.title")}</strong><span>${t("overview.help", { n: slides.length })}</span></header>
-    <div class="ov-grid">
-      ${slides.map((_, i) => `<button class="ov-card" data-index="${i}"><div class="ov-thumb"><span class="ov-eye" role="button"></span></div><span class="ov-label"><b>${numbers[i]}</b>${names[i] || ""}</span></button>`).join("")}
-    </div>`;
+  root.innerHTML = `<header class="ov-head"><strong>${t("overview.title")}</strong><span></span></header><div class="ov-grid"></div>`;
   document.body.appendChild(root);
-  const cards = [...root.querySelectorAll(".ov-card")];
+  const cards = [];
+
+  /** Cards of the slides, without their thumbnails (built when the overview opens). */
+  function fill() {
+    root.querySelector(".ov-head span").textContent = t("overview.help", { n: slides.length });
+    root.querySelector(".ov-grid").innerHTML = slides
+      .map((_, i) => `<button class="ov-card" data-index="${i}"><div class="ov-thumb"><span class="ov-eye" role="button"></span></div><span class="ov-label"><b>${numbers[i]}</b>${names[i] || ""}</span></button>`)
+      .join("");
+    cards.splice(0, cards.length, ...root.querySelectorAll(".ov-card"));
+    state.built = false;
+  }
+  fill();
 
   root.addEventListener("click", (event) => {
     const card = event.target.closest(".ov-card");
@@ -102,5 +109,11 @@ export function createOverview({ slides, numbers, names, current, onPick, isHidd
     return true;
   }
 
-  return { toggle, handleKey, isOpen: () => state.open };
+  /** The slides changed (visual editor): the cards are made again. */
+  function rebuild() {
+    fill();
+    if (state.open) toggle(true);
+  }
+
+  return { toggle, handleKey, rebuild, isOpen: () => state.open };
 }

@@ -438,15 +438,15 @@ class DeckHandler(SimpleHTTPRequestHandler):
         """Visual editor: slides.json (`__slides`), a scene (`__scene`) or the migration of an
         older presentation (`__migrate`).
 
-        A new slide order reloads every open window (the presenter view too), while a scene is
-        written silently: the page that changed it already shows it. A scene sent without `src`
-        is created under a free name (`pages/slide-N.json`), returned in the answer, and
+        slides.json and the scenes are written silently, since the page that changed them reads
+        them again in place and tells the presenter window to reload. The migration rewrites
+        index.html and reloads every window. A scene sent without `src` is created under a free name (`pages/slide-N.json`), returned in the answer, and
         `data: null` deletes one.
         """
         try:
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if kind == "__slides":
-                (project / migrate.MANIFEST).write_text(migrate.dump(check_manifest(data)))
+                write_silently(project / migrate.MANIFEST, migrate.dump(check_manifest(data)))
                 answer: dict[str, Any] = {}
             elif kind == "__migrate":
                 answer = {"slides": migrate.migrate_project(project)}

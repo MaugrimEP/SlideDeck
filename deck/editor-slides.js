@@ -1,18 +1,16 @@
 /**
  * Slide operations of the editor: add (from a layout), duplicate, delete and move slides.
  *
- * Every operation rewrites `slides.json` through tools/serve.py, which reloads the open
- * windows (the presenter view too) on the slide that was touched. It is first recorded in an
- * undo stack kept in sessionStorage, so that Ctrl+Z still works after that reload: the stack
- * stores the previous order and the previous content of every scene file it wrote or deleted.
+ * Every operation rewrites `slides.json` through tools/serve.py, then `onChange(focus)` lets
+ * the deck read it again in place, without reloading the page (the presenter window reloads).
+ * It is first recorded in an undo stack kept in sessionStorage, which stores the previous order
+ * and the previous content of every scene file it wrote or deleted.
  */
 import { readClipboard, writeClipboard } from "./editor-canvas.js";
 import { currentManifest, normalize, sceneName } from "./manifest.js";
 
 const UNDO_KEY = `deck-editor-undo:${location.pathname}`;
-const TOAST_KEY = `deck-editor-toast:${location.pathname}`;
 const UNDO_LIMIT = 30;
-const RELOAD_FALLBACK = 1500;
 
 /** Placeholder text of the new slides, in the language of the presentation (not the interface). */
 const CONTENT = {
@@ -37,12 +35,14 @@ export const LAYOUTS = {
 };
 export const DEFAULT_LAYOUT = "title-text";
 
-export function createSlideOps() {
-  const loaded = currentManifest();
-  const base = loaded?.base ?? location.href;
+/** `onChange(focus)`: slides.json was written, the deck reads it again and shows `focus`. */
+export function createSlideOps({ onChange }) {
+  // The manifest is read again after each operation: always take the latest one.
+  const manifest = () => currentManifest()?.manifest;
+  const base = currentManifest()?.base ?? location.href;
   const content = CONTENT[(document.documentElement.lang || "en").slice(0, 2)] ?? CONTENT.en;
   /** Entries as written in slides.json (a path or an object), to keep its formatting. */
-  const raw = () => structuredClone(loaded.manifest.slides ?? []);
+  const raw = () => structuredClone(manifest()?.slides ?? []);
 
   async function post(path, body) {
     const response = await fetch(new URL(path, base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -61,11 +61,9 @@ export function createSlideOps() {
   async function commit(slides, { files = {}, undo, focus, message }) {
     for (const [src, data] of Object.entries(files)) await post("__scene", { src, data });
     if (undo) pushUndo(undo);
-    remember(TOAST_KEY, { message, undo: Boolean(undo) });
-    history.replaceState(null, "", `#/${focus + 1}/1`);
-    await post("__slides", { ...loaded.manifest, slides });
-    // The server's reload event normally comes first, this is in case it does not.
-    setTimeout(() => location.reload(), RELOAD_FALLBACK);
+    await post("__slides", { ...manifest(), slides });
+    await onChange(focus);
+    return message;
   }
 
   /** What restores the current order and the given scene files. */
@@ -78,7 +76,7 @@ export function createSlideOps() {
 
   return {
     /** False for a presentation that still lists its slides in index.html. */
-    available: Boolean(loaded),
+    available: Boolean(currentManifest()),
     layouts: Object.keys(LAYOUTS),
 
     /** New scene slide from a layout, inserted at `at`. */
@@ -86,7 +84,7 @@ export function createSlideOps() {
       const { src } = await post("__scene", { data: { layout, elements: LAYOUTS[layout](content) } });
       const slides = raw();
       slides.splice(at, 0, src);
-      await commit(slides, { undo: await snapshot([], [src]), focus: at, message: "added" });
+      return commit(slides, { undo: await snapshot([], [src]), focus: at, message: "added" });
     },
 
     /** Copy placed after the slide: a new file for a scene, the same entry for code. */
@@ -103,7 +101,7 @@ export function createSlideOps() {
       }
       const undo = await snapshot([], created);
       slides.splice(index + 1, 0, copy);
-      await commit(slides, { undo, focus: index + 1, message: "duplicated" });
+      return commit(slides, { undo, focus: index + 1, message: "duplicated" });
     },
 
     /** Removes the slide. A scene file no other entry uses is deleted (and restored by undo). */
@@ -114,7 +112,7 @@ export function createSlideOps() {
       const src = normalize(entry).src;
       const orphan = isScene(entry) && !slides.some((other) => normalize(other).src === src);
       const undo = await snapshot(orphan ? [src] : []);
-      await commit(slides, { files: orphan ? { [src]: null } : {}, undo, focus: Math.min(index, slides.length - 1), message: "deleted" });
+      return commit(slides, { files: orphan ? { [src]: null } : {}, undo, focus: Math.min(index, slides.length - 1), message: "deleted" });
     },
 
     /** Moves the slide at `from` so that it ends at position `to`. */
@@ -124,7 +122,7 @@ export function createSlideOps() {
       if (from === to) return;
       const undo = await snapshot();
       slides.splice(to, 0, ...slides.splice(from, 1));
-      await commit(slides, { undo, focus: to, message: "moved" });
+      return commit(slides, { undo, focus: to, message: "moved" });
     },
 
     /** Copies the slide to the editor's clipboard (a scene travels with its content). */
@@ -158,13 +156,13 @@ export function createSlideOps() {
       } else if (clip.path !== location.pathname) throw new Error("code-elsewhere");
       const undo = await snapshot([], created);
       slides.splice(at, 0, entry);
-      await commit(slides, { undo, focus: at, message: "pasted" });
+      return commit(slides, { undo, focus: at, message: "pasted" });
     },
 
     /** Cut: copy, then delete. */
     async cut(index) {
       await this.copy(index);
-      await this.remove(index);
+      return this.remove(index);
     },
 
     canUndo: () => stack().length > 0,
@@ -176,14 +174,7 @@ export function createSlideOps() {
       if (!last) return;
       remember(UNDO_KEY, list);
       const focus = Math.min(last.focus ?? currentIndex(), last.slides.length - 1);
-      await commit(last.slides, { files: last.files, focus, message: "undone" });
-    },
-
-    /** Message of the operation that caused the last reload, shown once (with Undo). */
-    takeToast() {
-      const toast = recall(TOAST_KEY);
-      sessionStorage.removeItem(TOAST_KEY);
-      return toast;
+      return commit(last.slides, { files: last.files, focus, message: "undone" });
     },
 
     /** Moves the slide list of index.html to slides.json, which makes the operations possible. */

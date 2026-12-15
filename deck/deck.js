@@ -79,7 +79,8 @@ export async function startDeck(list, config = {}) {
   loadStyle("options.css");
   onSettings((settings) => document.documentElement.style.setProperty("--backdrop", BACKDROPS[settings.backdrop]));
 
-  const names = slides.map((slide) => slide.slideName ?? slide.name ?? "");
+  const nameOf = (slide) => slide.slideName ?? slide.name ?? "";
+  const names = slides.map(nameOf);
   const review = createReview(stage, {
     names,
     goto: (index, step) => show(index, step, false),
@@ -90,7 +91,8 @@ export async function startDeck(list, config = {}) {
   const printPdf = async ({ picked, perStep, onProgress }) =>
     (await import("./print.js")).printSlides({ slides, numbers, footer, picked, perStep, onProgress });
   const options = createOptions({ names, current: () => state.index, pen, printPdf });
-  const notes = createNotes(noteKeys(names));
+  const keys = noteKeys(names);
+  const notes = createNotes(keys);
   const bib = createBibliography();
   const overview = createOverview({
     slides, numbers, names,
@@ -250,8 +252,31 @@ export async function startDeck(list, config = {}) {
       show(index, step, false);
     },
     /** A scene was saved: the presenter window loads it again. */
-    onSaved: () => presenter.reloadPeers(),
+    onSaved: () => presenter.reloadPeers(state.index, state.step),
+    rebuild,
   });
+
+  /**
+   * slides.json changed (visual editor): the slides are read again and every list of the deck
+   * is updated in place, without reloading the page. The presenter window reloads.
+   */
+  async function rebuild(focus) {
+    const fresh = await loadManifest();
+    allSlides = fresh.slides;
+    slides.splice(0, slides.length, ...allSlides);
+    numbers.splice(0, numbers.length, ...allSlides.map((_, i) => i + 1));
+    names.splice(0, names.length, ...slides.map(nameOf));
+    keys.splice(0, keys.length, ...noteKeys(names));
+    document.documentElement.style.setProperty("--total", `"${allSlides.length}"`);
+    setTotal(allSlides.length);
+    // Pen strokes are kept by slide position, which has changed.
+    pen.clear(true);
+    overview.rebuild();
+    editor.rebuild();
+    state.index = -1;
+    show(Math.max(0, Math.min(focus, slides.length - 1)), 0, false);
+    presenter.reloadPeers(state.index, state.step);
+  }
   // Hidden slides are known once notes.json is read.
   notes.ready.then(() => editor.refreshHidden());
   // The toolbar shows which tool is on (pen, laser, comments).

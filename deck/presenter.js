@@ -50,7 +50,11 @@ export function createPresenter({ slides, numbers, names, notes, footer, apply, 
     } else if (data.deck === "goto" || data.deck === "state") apply.to(data.index, data.step, data.animate);
     else if (data.deck === "laser") onLaser(data.x, data.y, data.visible, data.trail, data.look);
     else if (data.deck === "pen") pen.remote(data);
-    else if (data.deck === "reload") location.reload();
+    else if (data.deck === "reload") {
+      // On the other window's slide: the position in the address may be out of date.
+      history.replaceState(null, "", `#/${data.index + 1}/${data.step + 1}`);
+      location.reload();
+    }
     else if (data.deck === "hidden") {
       notes.setHiddenKeys(data.keys);
       view?.redraw();
@@ -101,9 +105,9 @@ export function createPresenter({ slides, numbers, names, notes, footer, apply, 
     /** Updates the interface without notifying the other window (received navigation). */
     refresh: (index, step, count) => view?.update(index, step, count),
     laser: (x, y, visible, trail, look) => post({ deck: "laser", x, y, visible, trail, look }),
-    /** Hidden slides changed in the overview: the other window skips them too. */
     /** The slides changed on disk (visual editor): the other window loads them again. */
-    reloadPeers: () => post({ deck: "reload" }),
+    reloadPeers: (index, step) => post({ deck: "reload", index, step }),
+    /** Hidden slides changed in the overview: the other window skips them too. */
     hidden(keys) {
       post({ deck: "hidden", keys });
       view?.redraw();

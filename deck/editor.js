@@ -221,7 +221,7 @@ export function editorAvailable() {
   return hasHome() && !exported() && !thumbnail() && !query.has("presenter") && window.top === window;
 }
 
-const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, handleKey: () => false, setMode() {}, relayout() {} };
+const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, rebuild() {}, handleKey: () => false, setMode() {}, relayout() {} };
 
 /**
  * `slides`, `numbers`, `names`: the deck's slides. `actions`: the deck's keyboard actions,
@@ -229,12 +229,13 @@ const STUB = { area: () => null, active: () => false, editing: () => false, togg
  * slides skipped when presenting. `extraInset()`: width taken on the right by another panel
  * (edit-mode comments). `onLayout()`: the stage must be fitted again.
  */
-export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved }) {
+export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild }) {
   if (!editorAvailable()) return STUB;
   loadStyle("editor.css");
   const state = { active: remembered(ACTIVE_KEY, false), panel: remembered(PANEL_KEY, false), index: 0, step: 0, steps: 1, menu: null };
-  const entries = currentManifest()?.entries ?? [];
-  const ops = createSlideOps();
+  // Updated in place when slides.json is read again (`rebuild`).
+  const entries = [...(currentManifest()?.entries ?? [])];
+  const ops = createSlideOps({ onChange: rebuild });
   /** The film strip has the keyboard focus (Delete removes the current slide), as in Google Slides. */
   let filmFocus = false;
   const canvas = createCanvas({
@@ -278,15 +279,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       </div>
     </header>
     <div class="ed-dropdown" hidden></div>
-    <nav class="ed-film">${slides.map((_, i) => `
-      <div class="ed-frame" data-index="${i}">
-        <span class="ed-number">${numbers[i]}</span>
-        <button class="ed-thumb" data-goto="${i}" title="${escape(names[i] || t("ed.slideTitle", { n: numbers[i] }))}">
-          <span class="ed-eye" data-hide="${i}" role="button"></span>
-          ${slides[i].scene ? "" : '<span class="ed-code" aria-hidden="true">&lt;/&gt;</span>'}
-        </button>
-      </div>`).join("")}
-    </nav>
+    <nav class="ed-film"></nav>
     <div class="ed-steps"></div>
     <aside class="ed-panel"></aside>
     <div class="ed-toast" hidden></div>`;
@@ -304,13 +297,14 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   });
 
   const film = root.querySelector(".ed-film");
-  const frames = [...root.querySelectorAll(".ed-frame")];
+  const frames = [];
   const dropdown = root.querySelector(".ed-dropdown");
 
   // ---------- thumbnails, built when they scroll into view ----------
 
   const built = new Set();
   const queue = [];
+  let observed = false;
   const observer = new IntersectionObserver(
     (seen) => {
       for (const { isIntersecting, target } of seen) {
@@ -331,6 +325,42 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       }
     }
     if (queue.length) requestAnimationFrame(drain);
+  }
+
+  /**
+   * Frames of the film strip. When the slides change, a slide that is still there keeps its
+   * thumbnail (same manifest entry), so that only the new ones are drawn.
+   */
+  function fillFilm() {
+    const kept = new Map();
+    frames.forEach((frame, i) => {
+      const mini = built.has(i) && frame.querySelector(".stage.mini");
+      const key = JSON.stringify(entries[i] ?? i);
+      if (mini && !kept.has(key)) kept.set(key, mini);
+    });
+    observer.disconnect();
+    queue.length = 0;
+    built.clear();
+    entries.splice(0, entries.length, ...(currentManifest()?.entries ?? []));
+    film.innerHTML = slides
+      .map((slide, i) => `
+      <div class="ed-frame" data-index="${i}">
+        <span class="ed-number">${numbers[i]}</span>
+        <button class="ed-thumb" data-goto="${i}" title="${escape(names[i] || t("ed.slideTitle", { n: numbers[i] }))}">
+          <span class="ed-eye" data-hide="${i}" role="button"></span>
+          ${slide.scene ? "" : '<span class="ed-code" aria-hidden="true">&lt;/&gt;</span>'}
+        </button>
+      </div>`)
+      .join("");
+    frames.splice(0, frames.length, ...film.querySelectorAll(".ed-frame"));
+    frames.forEach((frame, i) => {
+      const mini = kept.get(JSON.stringify(entries[i] ?? i));
+      if (!mini) return;
+      // A slide pasted twice: the second one gets a copy of the drawing.
+      frame.querySelector(".ed-thumb").appendChild(mini.isConnected ? mini.cloneNode(true) : mini);
+      built.add(i);
+    });
+    observed = false;
   }
 
   /** Draws a thumbnail again (its scene changed). */
@@ -529,15 +559,19 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
 
   // ---------- actions ----------
 
-  /** Runs a slide operation: the page reloads once it is saved, an error is shown in a toast. */
+  /** Runs a slide operation and says what it did, with Undo, or shows its error. */
   async function run(operation) {
     openMenu(null);
     document.body.classList.add("ed-saving");
     try {
-      await operation();
+      // The element changes still waiting are written first: the slides are read again.
+      await canvas.flush();
+      const message = await operation();
+      if (message) showToast(t(`ed.toast.${message}`), message !== "undone" && ops.canUndo());
     } catch (error) {
-      document.body.classList.remove("ed-saving");
       showToast(error.message === "code-elsewhere" ? t("ed.codeElsewhere") : t("ed.error", { error: error.message }));
+    } finally {
+      document.body.classList.remove("ed-saving");
     }
   }
 
@@ -632,7 +666,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     root.querySelectorAll("[data-op]").forEach((button) => button.classList.toggle("muted", !canEdit));
     if (!state.active) return;
     frames.forEach((frame, i) => frame.classList.toggle("current", i === state.index));
-    if (!built.size) frames.forEach((frame) => observer.observe(frame));
+    if (!observed) frames.forEach((frame) => observer.observe(frame)), (observed = true);
     frames[state.index]?.scrollIntoView({ block: "nearest" });
     renderSteps();
     renderPanel();
@@ -681,11 +715,9 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     });
   }
 
+  fillFilm();
   refreshHidden();
   render();
-  // The operation that reloaded the page says what it did.
-  const done = ops.takeToast();
-  if (done && state.active) showToast(t(`ed.toast.${done.message}`), done.undo);
 
   return {
     active: () => state.active,
@@ -744,6 +776,12 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       root.querySelector(`[data-mode="${mode}"]`)?.classList.toggle("on", on);
     },
     /** Another panel took the right side (or left it): the layout follows. */
+    /** The slides were read again from slides.json: the film strip follows. */
+    rebuild() {
+      fillFilm();
+      refreshHidden();
+      canvas.rebuild();
+    },
     relayout() {
       render();
       layout();
