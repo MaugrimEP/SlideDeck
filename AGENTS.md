@@ -23,15 +23,21 @@ SlideDeck/
 │                         # presenter.js + notes.js (touche s), overview.js (g), laser.js (l), print.js (PDF), mount.js,
 │                         # i18n.js (langue de l'interface : anglais par défaut, français),
 │                         # bib.js + bibliography.js (citations, fenêtre b), home-bib.js (vue Bibliographie),
-│                         # ui.css (couleurs de l'interface, mode clair et sombre)
-├── tools/                # serve.py (aperçu + accueil), slidedeck (lanceur, --install), tray.py (icône de la barre du haut), library.py (accueil), capture.py (storyboard), review.py (retours), gif.py (export GIF), bib.py (bibliographie), new.py
+│                         # ui.css (couleurs de l'interface, mode clair et sombre),
+│                         # manifest.js (lecture de slides.json), scene.js (slides décrites en JSON),
+│                         # editor.* (interface d'édition autour de la scène, touche i),
+│                         # editor-slides.js (ajouter, dupliquer, supprimer, déplacer des slides),
+│                         # editor-canvas.js (sélectionner, déplacer, redimensionner, dessiner des éléments)
+├── tools/                # serve.py (aperçu + accueil), slidedeck (lanceur, --install), tray.py (icône de la barre du haut), library.py (accueil), capture.py (storyboard), review.py (retours), gif.py (export GIF), bib.py (bibliographie), new.py, migrate.py (index.html → slides.json)
 ├── templates/presentation/
 ├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)
 └── presentations/        # ignoré par Git (dépôt privé à part)
     ├── references.bib    # bibliographie BibTeX commune à toutes les présentations
     └── <année>/<nom_en_snake_case>/
-        ├── index.html        # ordre des slides, pied de page
-        ├── pages/*.js        # une slide par fichier
+        ├── index.html        # page, thème, polices, puis startDeck()
+        ├── slides.json       # ordre des slides et pied de page
+        ├── pages/*.js        # une slide par fichier (code)
+        ├── pages/*.json      # ou une slide décrite en données (scène)
         ├── assets/           # images, données (si nécessaire)
         ├── meta.json         # tags, archive, favori, description, date, lieu (page d'accueil)
         ├── notes.json        # notes de l'orateur (vue présentateur), clé « nomDeSlide#rang »
@@ -43,6 +49,19 @@ SlideDeck/
   jetons (`--paper`, `--ink`, `--blue`…, `--serif`, `--display`) et restyle `title`, `cover`,
   `bullets`, `box` et le pied de page. Dans une présentation à thème, utiliser ces composants
   plutôt que des titres positionnés à la main, et appeler `title()` sans `top`.
+- **L'ordre des slides est dans `slides.json`**, plus dans `index.html` qui appelle seulement
+  `startDeck()`. Ajouter une slide, c'est créer son fichier dans `pages/` puis ajouter une entrée
+  au manifeste. Une entrée est un chemin (`"pages/cover.js"`), ou un objet quand il faut un export
+  nommé (`"export": "recap"`), une fabrique appelée avec des arguments (`"args": [1]`) ou un
+  contexte de pied de page (`"context": { "src": "helpers.js", "export": "where", "args": [1] }`),
+  ce qui remplace `section()`. Une présentation plus ancienne qui liste encore ses slides dans
+  `index.html` se migre avec `python3 tools/migrate.py <présentation>`. L'utilisateur peut aussi
+  réorganiser les slides dans l'éditeur, qui réécrit `slides.json` et crée les nouvelles slides en
+  scènes `pages/slide-N.json`. Relire donc le manifeste avant de le modifier.
+- Une slide en code peut porter un **calque** dessiné dans l'éditeur (`"overlay":
+  "pages/plan-overlay-1.json"`), une scène dont les éléments se posent par-dessus et apparaissent
+  dans les étapes du code (`step` = numéro d'étape de la slide). Garder ce champ et ce fichier
+  en modifiant la slide, et vérifier le calque à la capture si le nombre d'étapes change.
 - Fonction utile à une seule présentation : `helpers.js` dans son dossier.
 - Fonction réutilisée par plusieurs présentations : `deck/components.js`.
   Chercher avant de créer, **réutiliser avant de dupliquer**, API courte et explicite.
@@ -92,6 +111,31 @@ export default function maSlide(root) {      // root : <section> vide, scène 19
 - Une boucle d'ambiance (graphe qui flotte pendant l'attente) ne fait pas partie des étapes.
   Elle passe par `ambient(root, gsap.timeline({ repeat: -1 }))`, joue seule tant que la slide
   est affichée et reste figée à son début dans les aperçus et les captures.
+
+### Slides décrites en données (`pages/*.json`)
+
+Une slide peut aussi être une **scène** JSON, le format de l'éditeur visuel. Le moteur
+(`deck/scene.js`) la construit et l'anime en respectant le même contrat, ce qui la rend
+indiscernable d'une slide en code pour la navigation, les exports et `capture.py`.
+
+- `elements` est une liste ordonnée du fond vers l'avant. Chaque élément a un `id` unique, un
+  `type` (`text`, `bullets`, `rect`, `ellipse`, `line`, `arrow`, `tex`, `image`, `table`) et une
+  position en px de la scène (`x`, `y`, `w`, `h`, ou `x1`, `y1`, `x2`, `y2` pour un trait).
+- Un tableau n'a pas de `w` ni de `h`. `cols` et `rows` donnent la largeur de chaque colonne et
+  la hauteur minimale de chaque ligne, `cells[r][c]` le texte de chaque case. La première ligne
+  est un en-tête de la couleur `accent` (`blue` par défaut) sauf avec `"header": false`.
+- `step` (à partir de 1) donne l'étape d'apparition, `enter` l'effet (`rise`, `fade`, `pop`,
+  `slide`, `draw`, `none`) et `exit` l'étape où l'élément disparaît.
+- Les couleurs sont des jetons du thème écrits sans `var()` (`"fill": "blue-fill"`,
+  `"stroke": "blue"`, `"color": "ink-soft"`), les polices `serif` ou `display`.
+- Un texte accepte du HTML simple (`<b>`, `<i>`, `<u>`, `<span class="c-blue">` pour une couleur
+  du thème) et des formules `$…$`. Un texte avec
+  `"role": "title"` prend la place et le style du titre du thème.
+- L'utilisateur modifie aussi les scènes dans l'éditeur (position, taille, nouvelles formes avec
+  des `id` comme `rect1`). Relire le fichier avant de le changer et garder les `id` existants.
+- Choisir une scène pour une slide de texte, de formes et de formules que l'utilisateur voudra
+  retoucher à la main. Garder le code dès qu'il faut calculer (graphe, matrice, animation qui
+  transforme des objets).
 
 ### Citations
 

@@ -1,7 +1,9 @@
 import { gsap } from "gsap";
 import { loadBibliography } from "./bib.js";
 import { createBibliography } from "./bibliography.js";
+import { createEditor } from "./editor.js";
 import { createLaser } from "./laser.js";
+import { loadManifest } from "./manifest.js";
 import { mountSlide, renderFooter, setPage, setTotal } from "./mount.js";
 import { createNotes, noteKeys } from "./notes.js";
 import { createOptions } from "./options.js";
@@ -38,6 +40,7 @@ export function section(slide, html) {
   const wrapped = (root) => slide(root);
   wrapped.context = html;
   wrapped.slideName = slide.slideName ?? slide.name;
+  wrapped.scene = slide.scene;
   return wrapped;
 }
 
@@ -50,10 +53,19 @@ export async function fontsReady() {
 
 /**
  * Starts the presentation: each slide is a function (element) => GSAP timeline.
+ * Without a list, the slides and the footer are read from `slides.json` (deck/manifest.js),
+ * which the visual editor can rewrite. A list given here is still accepted.
  * The shared bibliography is loaded first, so that `cite()` can format its labels.
  */
-export async function startDeck(allSlides, { footer } = {}) {
+export async function startDeck(list, config = {}) {
   await loadBibliography();
+  let allSlides = list;
+  let { footer } = Array.isArray(list) ? config : (list ?? {});
+  if (!Array.isArray(list)) {
+    const manifest = await loadManifest();
+    allSlides = manifest.slides;
+    footer ??= manifest.footer;
+  }
   // HTML export: only the chosen slides are kept, with their original numbers.
   const kept = window.__DECK_EXPORT__?.slides?.filter((n) => n >= 1 && n <= allSlides.length);
   const numbers = kept?.length ? kept : allSlides.map((_, i) => i + 1);
@@ -67,17 +79,21 @@ export async function startDeck(allSlides, { footer } = {}) {
   loadStyle("options.css");
   onSettings((settings) => document.documentElement.style.setProperty("--backdrop", BACKDROPS[settings.backdrop]));
 
-  const names = slides.map((slide) => slide.slideName ?? slide.name ?? "");
+  const nameOf = (slide) => slide.slideName ?? slide.name ?? "";
+  const names = slides.map(nameOf);
   const review = createReview(stage, {
     names,
     goto: (index, step) => show(index, step, false),
-    onLayout: () => fit(),
+    onLayout: () => (editor ? editor.relayout() : fit()),
+    onChange: () => editor?.refreshComments(),
   });
+  let editor = null;
   const pen = createPen(stage, { onChange: (message) => presenter.pen(message) });
   const printPdf = async ({ picked, perStep, onProgress }) =>
     (await import("./print.js")).printSlides({ slides, numbers, footer, picked, perStep, onProgress });
   const options = createOptions({ names, current: () => state.index, pen, printPdf });
-  const notes = createNotes(noteKeys(names));
+  const keys = noteKeys(names);
+  const notes = createNotes(keys);
   const bib = createBibliography();
   const overview = createOverview({
     slides, numbers, names,
@@ -85,10 +101,14 @@ export async function startDeck(allSlides, { footer } = {}) {
     onPick: (index) => go(index, 0, false),
     isHidden: (index) => notes.isHidden(index),
     onHide: (index, on) => {
-      notes.setHidden(index, on);
-      presenter.hidden(notes.hiddenKeys());
+      hideSlide(index, on);
+      editor?.refreshHidden();
     },
   });
+  function hideSlide(index, on) {
+    notes.setHidden(index, on);
+    presenter.hidden(notes.hiddenKeys());
+  }
   // Navigation received from the other window (presenter ↔ audience): applied without echoing it.
   const apply = {
     current: () => ({ index: state.index, step: state.step, animate: false }),
@@ -102,9 +122,10 @@ export async function startDeck(allSlides, { footer } = {}) {
   const laser = createLaser(stage, { onMove: (...args) => presenter.laser(...args) });
   const presenter = createPresenter({ slides, numbers, names, notes, footer, apply, onLaser: laser.remote, pen, onLayout: () => fit() });
 
-  // The stage fills the window, minus the edit-mode panel or the presenter view.
+  // The stage fills the window, minus the editing interface, the edit-mode panel or the
+  // presenter view.
   const fit = () => {
-    const area = presenter.area() ?? { x: 0, y: 0, w: innerWidth - review.inset(), h: innerHeight };
+    const area = presenter.area() ?? editor?.area() ?? { x: 0, y: 0, w: innerWidth - review.inset(), h: innerHeight };
     const scale = Math.min(area.w / STAGE.width, area.h / STAGE.height);
     stage.style.left = `${area.x + area.w / 2}px`;
     stage.style.top = `${area.y + area.h / 2}px`;
@@ -118,6 +139,8 @@ export async function startDeck(allSlides, { footer } = {}) {
 
   function show(index, step, animate) {
     state.tween?.kill();
+    // A slide being edited is shown still, in its final state (deck/editor-canvas.js).
+    if (editor?.editing(index)) animate = false;
     let changed = false;
     if (index !== state.index) {
       const old = state.current;
@@ -147,6 +170,7 @@ export async function startDeck(allSlides, { footer } = {}) {
     pen.setSlide(index);
     if (footerNode) updateFooter(footerNode, numbers[index], slides[index].context ?? "", animate);
     review.update(index, target, stops.length);
+    editor?.update(index, target, stops.length);
     if (state.remote) presenter.refresh(index, target, stops.length);
     else presenter.notify(index, target, animate, stops.length);
     history.replaceState(null, "", `#/${index + 1}/${target + 1}`);
@@ -209,16 +233,96 @@ export async function startDeck(allSlides, { footer } = {}) {
       laser.toggle();
     },
     bib: () => bib.toggle(),
+    editor: () => editor.toggle(),
   };
+  // Editing interface (deck/editor.js): its menus reuse these actions.
+  editor = createEditor({
+    slides, numbers, names, actions,
+    goto: (index, step) => show(index, step, false),
+    isHidden: (index) => notes.isHidden(index),
+    onHide: hideSlide,
+    openExport: () => options.toggle(true, "export"),
+    extraInset: () => review.inset(),
+    onLayout: () => fit(),
+    stage,
+    current: () => state.current,
+    /** Builds the current slide again (its scene changed), on the same step. */
+    refresh() {
+      const { index, step } = state;
+      state.index = -1;
+      show(index, step, false);
+    },
+    /** Plays the current slide from its start to its end (animation preview), then `done()`. */
+    play(done) {
+      const { index } = state;
+      state.index = -1;
+      show(index, 0, false);
+      const { tl } = state.current;
+      state.tween = tl.tweenFromTo(0, tl.duration(), { onComplete: done });
+    },
+    /** A scene was saved: the presenter window loads it again. */
+    onSaved: () => presenter.reloadPeers(state.index, state.step),
+    rebuild,
+    /** Number of edit-mode comments on a slide (badge of the film strip). */
+    comments: (index) => review.api.count(index),
+    /** Notes, hidden state and comments of a slide, which an undo gives back. */
+    stateOf: (index) => ({ notes: notes.stateOf(index), review: review.stateOf(index) }),
+  });
+
+  /**
+   * slides.json changed (visual editor): the slides are read again and every list of the deck
+   * is updated in place, without reloading the page. The presenter window reloads. The slide
+   * now at `i` was at `origin[i]` (-1: new), so that its notes and comments follow it, and
+   * `restore` gives back those of slides that come back (undo of a deletion).
+   */
+  async function rebuild(focus, { origin, restore = {} } = {}) {
+    const before = [...keys];
+    const fresh = await loadManifest();
+    allSlides = fresh.slides;
+    slides.splice(0, slides.length, ...allSlides);
+    numbers.splice(0, numbers.length, ...allSlides.map((_, i) => i + 1));
+    names.splice(0, names.length, ...slides.map(nameOf));
+    keys.splice(0, keys.length, ...noteKeys(names));
+    if (origin) {
+      notes.remap(origin, before);
+      review.remap(origin, Object.fromEntries(Object.entries(restore).map(([i, state]) => [i, state?.review])));
+      for (const [i, state] of Object.entries(restore)) if (state?.notes) notes.setState(Number(i), state.notes);
+    }
+    document.documentElement.style.setProperty("--total", `"${allSlides.length}"`);
+    setTotal(allSlides.length);
+    // Pen strokes are kept by slide position, which has changed.
+    pen.clear(true);
+    overview.rebuild();
+    editor.rebuild();
+    state.index = -1;
+    show(Math.max(0, Math.min(focus, slides.length - 1)), 0, false);
+    presenter.reloadPeers(state.index, state.step);
+  }
+  // Hidden slides are known once notes.json is read.
+  notes.ready.then(() => editor.refreshHidden());
+  // The toolbar shows which tool is on (pen, laser, comments).
+  const syncModes = () => {
+    editor.setMode("pen", pen.active());
+    editor.setMode("laser", laser.active());
+    editor.setMode("edit", review.active());
+  };
+  for (const [name, run] of Object.entries(actions)) {
+    actions[name] = (...args) => {
+      const result = run(...args);
+      Promise.resolve(result).then(syncModes);
+      return result;
+    };
+  }
   addEventListener("keydown", (event) => {
     if (thumbnail()) return;
     if (options.handleKey(event)) return event.preventDefault();
     if (bib.handleKey(event)) return event.preventDefault();
     if (overview.handleKey(event, actionFor(event))) return event.preventDefault();
+    if (editor.handleKey(event)) return event.preventDefault();
     if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
     if (review.handleKey(event)) return event.preventDefault();
-    if (event.key === "Escape" && pen.active()) return pen.toggle(false), event.preventDefault();
-    if (event.key === "Escape" && laser.active()) return laser.toggle(false), event.preventDefault();
+    if (event.key === "Escape" && pen.active()) return pen.toggle(false), syncModes(), event.preventDefault();
+    if (event.key === "Escape" && laser.active()) return laser.toggle(false), syncModes(), event.preventDefault();
     const action = actionFor(event);
     if (!action) return;
     actions[action]();

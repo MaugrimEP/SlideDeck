@@ -1,0 +1,8 @@
+{
+  "footer": ["{{author}}", "{{title}}", "{{date}}"],
+  "slides": [
+    "pages/cover.js",
+    "pages/outline.js",
+    "pages/content.js"
+  ]
+}

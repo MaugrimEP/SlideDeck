@@ -26,14 +26,9 @@
     <main class="stage"></main>
     <script type="module">
       import { fontsReady, startDeck } from "deck/deck.js";
-      import cover from "./pages/cover.js";
-      import timeline from "./pages/timeline.js";
-      import pythagoras from "./pages/pythagoras.js";
-      import sorting from "./pages/sorting.js";
-      import tools from "./pages/tools.js";
 
       await fontsReady();
-      startDeck([cover, timeline, pythagoras, sorting, tools], { footer: ["SlideDeck", "Getting started"] });
+      startDeck();
     </script>
   </body>
 </html>

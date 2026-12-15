@@ -1,0 +1,697 @@
+@import url("ui.css");
+/*
+ * Editing interface around the stage (deck/editor.js): menu bar, toolbar, film strip, step bar
+ * and slide panel. Sizes mirror SIZE in editor.js. Only interface tokens (ui.css) are used.
+ */
+.ed-root {
+  display: block !important;
+  font-family: var(--u-font);
+  color: var(--u-text);
+}
+
+/* The workspace behind the stage, while the interface is shown. */
+body.ed-on { background: var(--u-sunken) !important; }
+body.ed-on .stage:not(.mini) {
+  box-shadow: 0 1px 3px var(--u-shadow-soft), 0 0 0 1px var(--u-ring);
+}
+body.ed-moving .stage:not(.mini) {
+  transition: left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Every part slides in from its edge, and leaves the same way. */
+.ed-top,
+.ed-film,
+.ed-steps,
+.ed-panel {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, visibility 0s linear 0.3s;
+  visibility: hidden;
+}
+body.ed-on .ed-top,
+body.ed-on .ed-film,
+body.ed-on .ed-steps,
+body.ed-panel-on .ed-panel {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* Icons only: the slides drawn in the thumbnails keep their own SVG. */
+.ed-root svg:not(.stage svg),
+.ed-reveal svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ed-root button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* ---------- top: title bar and toolbar ---------- */
+
+.ed-top {
+  top: 0;
+  left: 0;
+  right: var(--ed-right, 0px);
+  height: 100px;
+  padding: 8px 16px 0;
+  background: var(--u-bg-soft);
+  transform: translateY(-100%);
+}
+
+.ed-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+}
+
+.ed-logo {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: var(--u-accent);
+  background: var(--u-accent-soft);
+}
+.ed-logo:hover { background: var(--u-hover); }
+
+.ed-heading { min-width: 0; flex: 1; }
+.ed-name {
+  overflow: hidden;
+  font-size: 17px;
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ed-menus { display: flex; margin-left: -8px; }
+.ed-menu-button {
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 14px !important;
+  color: var(--u-text-soft) !important;
+}
+.ed-menu-button:hover,
+.ed-menu-button.on { background: var(--u-hover) !important; color: var(--u-text) !important; }
+
+.ed-actions { display: flex; align-items: center; gap: 6px; }
+
+.ed-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--u-text-soft) !important;
+}
+.ed-icon:hover:not(:disabled) { background: var(--u-hover) !important; color: var(--u-text) !important; }
+.ed-icon:disabled { opacity: 0.35; cursor: default; }
+.ed-icon.small { width: 30px; height: 30px; font-size: 20px !important; }
+.ed-icon.small svg { width: 18px; height: 18px; }
+
+.ed-present {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 18px 0 14px;
+  border-radius: 19px;
+  font-size: 14px !important;
+  font-weight: 600;
+  color: var(--u-on-accent) !important;
+  background: var(--u-accent-fill) !important;
+}
+.ed-present svg { width: 16px; height: 16px; fill: currentColor; }
+.ed-present:hover { filter: brightness(1.08); }
+
+.ed-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border-radius: 20px;
+  background: var(--u-bg);
+  box-shadow: 0 0 0 1px var(--u-line);
+}
+
+.ed-tool {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--u-text-soft) !important;
+}
+.ed-tool:hover { background: var(--u-hover) !important; color: var(--u-text) !important; }
+.ed-tool.on { background: var(--u-accent-soft) !important; color: var(--u-accent) !important; }
+.ed-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--u-line); }
+.ed-spring { flex: 1; }
+
+/* ---------- menus ---------- */
+
+.ed-dropdown {
+  position: fixed;
+  z-index: 70;
+  min-width: 260px;
+  padding: 6px 0;
+  border-radius: 8px;
+  background: var(--u-bg);
+  box-shadow: 0 8px 28px var(--u-shadow-soft), 0 0 0 1px var(--u-line);
+}
+.ed-dropdown[hidden] { display: none; }
+.ed-dropdown button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 7px 16px 7px 34px;
+  font-size: 14px !important;
+  text-align: left;
+}
+.ed-dropdown button:hover { background: var(--u-hover) !important; }
+.ed-dropdown button.checked { position: relative; }
+.ed-dropdown button.checked::before {
+  content: "✓";
+  position: absolute;
+  left: 13px;
+  color: var(--u-accent);
+}
+.ed-dropdown kbd { color: var(--u-faint); font: 12px var(--u-font); }
+.ed-dropdown hr { margin: 6px 0; border: 0; border-top: 1px solid var(--u-line); }
+
+/* ---------- film strip ---------- */
+
+.ed-film {
+  user-select: none;
+  top: 100px;
+  bottom: 0;
+  left: 0;
+  width: 208px;
+  padding: 16px 14px 24px 0;
+  overflow-y: auto;
+  background: var(--u-bg-soft);
+  transform: translateX(-100%);
+  scrollbar-width: thin;
+}
+
+.ed-frame {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.ed-number {
+  width: 26px;
+  padding-top: 2px;
+  color: var(--u-muted);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-thumb {
+  position: relative;
+  flex: 1;
+  aspect-ratio: 16 / 9;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--paper) !important;
+  box-shadow: 0 0 0 1px var(--u-border);
+}
+.ed-thumb:hover { box-shadow: 0 0 0 1px var(--u-border-strong), 0 2px 8px var(--u-shadow-soft); }
+.ed-frame.current .ed-thumb { box-shadow: 0 0 0 3px var(--u-accent); }
+.ed-frame.current .ed-number { color: var(--u-accent); font-weight: 700; }
+.ed-frame.hidden-slide .ed-thumb > .stage { opacity: 0.3; filter: grayscale(1); }
+
+.ed-code,
+.ed-eye {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--u-bg);
+  box-shadow: 0 0 0 1px var(--u-line);
+}
+/* Slides written in code: a discreet badge, on hover only. */
+.ed-code {
+  left: 5px;
+  bottom: 5px;
+  padding: 1px 4px;
+  color: var(--u-muted);
+  font: 600 10px ui-monospace, monospace;
+  opacity: 0;
+}
+.ed-thumb:hover .ed-code { opacity: 1; }
+.ed-eye {
+  top: 5px;
+  right: 5px;
+  width: 24px;
+  height: 24px;
+  color: var(--u-text-soft);
+  opacity: 0;
+}
+.ed-eye svg { width: 15px; height: 15px; }
+.ed-thumb:hover .ed-eye,
+.ed-frame.hidden-slide .ed-eye { opacity: 1; }
+
+/* ---------- step bar ---------- */
+
+.ed-steps {
+  left: 208px;
+  right: var(--ed-side, 0px);
+  bottom: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0;
+}
+
+.ed-dots { display: flex; gap: 6px; }
+.ed-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0 !important;
+  border-radius: 50%;
+  background: var(--u-border) !important;
+}
+.ed-dot.seen { background: var(--u-dot-seen) !important; }
+.ed-dot.here { background: var(--u-accent) !important; transform: scale(1.25); }
+.ed-dot:hover { box-shadow: 0 0 0 3px var(--u-accent-soft); }
+.ed-step-label {
+  min-width: 110px;
+  color: var(--u-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- slide panel ---------- */
+
+.ed-panel {
+  top: 100px;
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  padding: 18px 20px;
+  overflow-y: auto;
+  background: var(--u-bg);
+  border-left: 1px solid var(--u-line);
+  transform: translateX(100%);
+  font-size: 14px;
+}
+.ed-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+.ed-kind {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ed-kind.code { color: var(--u-text-soft); background: var(--u-sunken); }
+.ed-kind.scene { color: var(--u-accent); background: var(--u-accent-soft); }
+.ed-help { margin: 10px 0 16px; color: var(--u-muted); line-height: 1.45; }
+.ed-panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  margin: 0 0 18px;
+}
+.ed-panel dt { color: var(--u-muted); }
+.ed-panel dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ed-panel code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--u-sunken);
+  font: 12px ui-monospace, monospace;
+}
+.ed-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* ---------- focus mode: the way back to the interface ---------- */
+
+.ed-reveal {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 60;
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 18px;
+  font: 14px var(--u-font);
+  color: var(--u-text);
+  background: var(--u-bg);
+  box-shadow: 0 4px 16px var(--u-shadow-soft), 0 0 0 1px var(--u-line);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.ed-reveal kbd {
+  padding: 0 6px;
+  border-radius: 4px;
+  font: 12px var(--u-font);
+  color: var(--u-muted);
+  background: var(--u-sunken);
+}
+body.ed-near:not(.ed-on) .ed-reveal {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* ---------- slide operations (deck/editor-slides.js) ---------- */
+
+.ed-tool:disabled { opacity: 0.35; cursor: default; }
+.ed-tool:disabled:hover { background: none !important; }
+.ed-tool.muted { opacity: 0.55; }
+.ed-caret { width: 20px; margin-left: -4px; }
+.ed-caret svg { width: 16px; height: 16px; }
+
+.ed-dropdown button:disabled { color: var(--u-faint) !important; cursor: default; }
+.ed-dropdown button:disabled:hover { background: none !important; }
+
+/* Layout picker: a miniature of each layout. */
+.ed-dropdown.layouts {
+  display: grid;
+  grid-template-columns: repeat(3, 132px);
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+}
+.ed-dropdown.layouts[hidden] { display: none; }
+.ed-dropdown .ed-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px !important;
+  border-radius: 8px;
+  font-size: 12px !important;
+  text-align: center;
+  color: var(--u-text-soft);
+}
+.ed-layout-box {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  background: var(--u-bg);
+  box-shadow: 0 0 0 1px var(--u-border);
+}
+.ed-layout-box i {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--u-sunken);
+  box-shadow: inset 0 0 0 1px var(--u-border);
+}
+.ed-layout-box i.title { background: var(--u-accent-soft); box-shadow: none; }
+.ed-layout:hover .ed-layout-box { box-shadow: 0 0 0 2px var(--u-accent); }
+
+/* Drag and drop in the film strip. */
+body.ed-dragging,
+body.ed-dragging * { cursor: grabbing !important; }
+.ed-frame.dragged { opacity: 0.4; }
+.ed-drop {
+  position: absolute;
+  left: 32px;
+  right: 14px;
+  height: 3px;
+  margin-top: -1px;
+  border-radius: 2px;
+  background: var(--u-accent);
+  pointer-events: none;
+}
+
+body.ed-saving,
+body.ed-saving * { cursor: progress !important; }
+
+/* Toast after an operation, with Undo. */
+.ed-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px 10px 18px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--u-toast);
+  box-shadow: 0 6px 20px var(--u-shadow-soft);
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+.ed-toast[hidden] { display: none; }
+.ed-toast button {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--u-dot-seen) !important;
+  font-weight: 600;
+}
+.ed-toast button:hover { background: rgba(255, 255, 255, 0.1) !important; }
+
+/* ---------- editing layer over a visual slide (deck/editor-canvas.js) ---------- */
+
+/* Inside the 1920×1080 stage: sizes are divided by its scale (--ed-inv) to stay constant. */
+.ed-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  --ed-inv: 1;
+  --ed-sel: var(--u-accent);
+}
+.ed-canvas.on { display: block; }
+body.ed-mode-pen .ed-canvas,
+body.ed-mode-laser .ed-canvas,
+body.reviewing .ed-canvas { pointer-events: none; }
+body.reviewing .ed-canvas > * { display: none; }
+
+/* Elements of another step, while the slide is edited. */
+.slide .ed-ghost { opacity: 0.22 !important; }
+
+.ed-canvas > div { position: absolute; box-sizing: border-box; pointer-events: none; }
+.ed-hover { outline: calc(1.5px * var(--ed-inv)) solid var(--ed-sel); opacity: 0.6; }
+.ed-box { outline: calc(2px * var(--ed-inv)) solid var(--ed-sel); }
+.ed-group { outline: calc(1.5px * var(--ed-inv)) dashed var(--ed-sel); }
+.ed-line-box { outline: calc(1px * var(--ed-inv)) dashed var(--ed-sel); opacity: 0.5; }
+.ed-marquee {
+  background: var(--u-accent-soft);
+  outline: calc(1px * var(--ed-inv)) solid var(--ed-sel);
+}
+.ed-canvas > .ed-handle {
+  width: calc(11px * var(--ed-inv)) !important;
+  height: calc(11px * var(--ed-inv)) !important;
+  margin: calc(-5.5px * var(--ed-inv)) 0 0 calc(-5.5px * var(--ed-inv));
+  border: calc(1.5px * var(--ed-inv)) solid var(--ed-sel);
+  border-radius: calc(2px * var(--ed-inv));
+  background: #fff;
+  pointer-events: auto;
+}
+.ed-handle.round { border-radius: 50%; cursor: crosshair; }
+.ed-handle.nw, .ed-handle.se { cursor: nwse-resize; }
+.ed-handle.ne, .ed-handle.sw { cursor: nesw-resize; }
+.ed-handle.n, .ed-handle.s { cursor: ns-resize; }
+.ed-handle.e, .ed-handle.w { cursor: ew-resize; }
+
+/* Magnetic guides. */
+.ed-guide { background: var(--u-red); }
+.ed-guide.v { top: 0; bottom: 0; width: calc(1px * var(--ed-inv)); }
+.ed-guide.h { left: 0; right: 0; height: calc(1px * var(--ed-inv)); }
+
+/* Shape being drawn. */
+.ed-draft { outline: calc(1.5px * var(--ed-inv)) dashed var(--ed-sel); background: var(--u-accent-soft); }
+.ed-draft.ellipse { border-radius: 50%; }
+.ed-draft-line {
+  height: 0 !important;
+  border-top: calc(2px * var(--ed-inv)) dashed var(--ed-sel);
+  transform-origin: 0 0;
+}
+
+/* Writing in an element: the clicks reach the text, the handles step aside. */
+.ed-canvas.typing { pointer-events: none; }
+.ed-canvas.typing .ed-handle { display: none; }
+.slide [contenteditable="true"] {
+  outline: none;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  caret-color: var(--ink);
+}
+.slide [contenteditable="true"]:empty::before { content: "\200b"; }
+
+/* ---------- text formatting bar ---------- */
+
+.ed-format { display: flex; align-items: center; gap: 2px; }
+.ed-format[hidden] { display: none; }
+.ed-tool.narrow { width: 24px; font-size: 18px; }
+.ed-tool b, .ed-tool i, .ed-tool u { font: 600 16px/1 system-ui, sans-serif; }
+.ed-tool i { font-style: italic; font-weight: 500; }
+.ed-tool u { font-weight: 500; }
+.ed-select,
+.ed-size {
+  height: 28px;
+  border: 1px solid var(--u-border);
+  border-radius: 6px;
+  background: var(--u-bg);
+  color: var(--u-text);
+  font: 13px system-ui, sans-serif;
+}
+.ed-select { padding: 0 6px; max-width: 150px; }
+.ed-size { width: 48px; padding: 0 4px; text-align: center; -moz-appearance: textfield; }
+.ed-size::-webkit-inner-spin-button { display: none; }
+.ed-color-a { display: grid; justify-items: center; font: 600 15px/1 system-ui, sans-serif; }
+.ed-color-a i { width: 16px; height: 3px; margin-top: 2px; border-radius: 2px; }
+
+.ed-pop-anchor { position: relative; }
+.ed-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--u-bg);
+  box-shadow: var(--u-shadow);
+}
+.ed-pop[hidden] { display: none; }
+/* The swatches show the slide's own colours. */
+.ed-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--u-border);
+  background: var(--swatch) !important;
+}
+.ed-swatch:hover { outline: 2px solid var(--u-accent-soft); }
+
+/* ---------- format options (side panel) ---------- */
+
+.ed-section { padding: 14px 0; border-top: 1px solid var(--u-line); }
+.ed-section h4 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--u-muted); }
+.ed-section label > span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--u-muted); }
+.ed-grid4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; }
+.ed-row { display: flex; align-items: flex-end; gap: 10px; margin-top: 8px; }
+.ed-row > label { flex: 1; min-width: 0; }
+.ed-row output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--u-text-soft); }
+.ed-row input[type="range"] { flex: 1; accent-color: var(--u-accent); }
+.ed-field { display: block; margin-top: 10px; }
+.ed-panel input[type="number"],
+.ed-panel input[type="text"],
+.ed-panel select,
+.ed-panel textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--u-border);
+  border-radius: 6px;
+  background: var(--u-bg);
+  color: var(--u-text);
+  font: 13px system-ui, sans-serif;
+}
+.ed-panel textarea {
+  height: auto;
+  padding: 8px;
+  resize: vertical;
+  font: 13px/1.4 ui-monospace, monospace;
+}
+.ed-panel :is(input, select, textarea):focus { outline: 2px solid var(--u-accent-soft); border-color: var(--u-accent); }
+.ed-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-swatch.on { outline: 2px solid var(--u-accent); outline-offset: 1px; }
+/* "None": a crossed circle. */
+.ed-swatch.none { background: linear-gradient(135deg, transparent 46%, var(--u-danger) 46% 54%, transparent 54%) !important; }
+.ed-section .ed-check { margin-top: 10px; font-size: 13px; }
+.ed-wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  margin-top: 14px;
+  border-radius: 8px;
+  background: var(--u-accent-soft) !important;
+  color: var(--u-accent) !important;
+  font-weight: 600 !important;
+}
+.ed-wide svg { width: 16px !important; height: 16px !important; }
+
+/* Edit-mode comments on a slide: a badge that opens them. */
+.ed-comments {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 4px;
+  border-radius: 9px;
+  background: var(--u-accent);
+  color: var(--u-on-accent);
+  font: 600 11px system-ui, sans-serif;
+  cursor: pointer;
+}
+.ed-comments[hidden] { display: none; }
+.ed-root .ed-comments svg { width: 12px; height: 12px; stroke-width: 2.2; }
+
+/* ---------- tables ---------- */
+
+/* Size picker under the toolbar button: the cells under the pointer light up. */
+.ed-pop.ed-table-pick { flex-direction: column; gap: 6px; padding: 10px; }
+.ed-table-grid { display: grid; grid-template-columns: repeat(10, 18px); gap: 3px; }
+.ed-table-grid i {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--u-border);
+  border-radius: 3px;
+  background: var(--u-bg);
+  cursor: pointer;
+}
+.ed-table-grid i.on { border-color: var(--u-accent); background: var(--u-accent-soft); }
+.ed-table-size { color: var(--u-muted); font: 600 12px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+/* Chosen cells of a selected table, and the borders that resize its columns and rows. */
+.ed-cells { outline: calc(2px * var(--ed-inv)) solid var(--ed-sel); background: color-mix(in srgb, var(--ed-sel) 12%, transparent); }
+.ed-canvas > .ed-grip { pointer-events: auto; }
+.ed-grip.col { width: calc(10px * var(--ed-inv)) !important; margin-left: calc(-5px * var(--ed-inv)); cursor: col-resize; }
+.ed-grip.row { height: calc(10px * var(--ed-inv)) !important; margin-top: calc(-5px * var(--ed-inv)); cursor: row-resize; }
+.ed-grip::after { content: ""; position: absolute; background: var(--ed-sel); opacity: 0; }
+.ed-grip.col::after { top: 0; bottom: 0; left: 50%; width: calc(2px * var(--ed-inv)); margin-left: calc(-1px * var(--ed-inv)); }
+.ed-grip.row::after { left: 0; right: 0; top: 50%; height: calc(2px * var(--ed-inv)); margin-top: calc(-1px * var(--ed-inv)); }
+.ed-grip:hover::after { opacity: 0.8; }
+.ed-section .ed-sub { margin: 12px 0 6px; color: var(--u-muted); font-size: 12px; }

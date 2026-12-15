@@ -1,8 +1,11 @@
 import argparse
+import base64
+import binascii
 import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +24,7 @@ from urllib.request import urlopen
 
 import bib
 import library
+import migrate
 import new
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,9 +36,11 @@ FEEDBACK = "feedback.json"
 NOTES = "notes.json"
 VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
 JOBS: dict[str, dict[str, Any]] = {}
-# references.bib written by the `b` window: mtime after the write → mtime before it.
-# The watcher keeps seeing the old date, so adding a reference does not reload the page.
+# Files written by the server itself (references.bib from the `b` window, slides.json and
+# scenes from the editor): mtime after the write → mtime before it. The watcher keeps seeing
+# the old date, so these saves do not reload the page that made them.
 SELF_WRITES: dict[Path, tuple[float, float]] = {}
+SCENE_PATH = re.compile(r"pages/[\w.-]+(?:/[\w.-]+)*\.json")
 
 
 def latest_change(folders: list[Path], files: tuple[Path, ...] = ()) -> float:
@@ -42,23 +48,106 @@ def latest_change(folders: list[Path], files: tuple[Path, ...] = ()) -> float:
 
     Edit-mode feedback, notes, library details and hidden folders (.inspection…) are
     ignored: saving them must not reload the page. `files` are watched too (the shared
-    bibliography), unless the server wrote them itself from the `b` window.
+    bibliography). A file the server wrote itself counts with its date before that write.
     """
-    watched = (
+    watched = [
         p
         for f in folders
         for p in f.rglob("*")
         if p.suffix in WATCHED
         and p.name not in (FEEDBACK, NOTES, library.META)
         and not any(part.startswith(".") for part in p.relative_to(f).parts)
-    )
-    dates = [p.stat().st_mtime for p in watched]
-    for file in files:
-        if file.exists():
-            date = file.stat().st_mtime
-            written, before = SELF_WRITES.get(file, (None, 0.0))
-            dates.append(before if date == written else date)
+    ]
+    dates = []
+    for file in watched + [f for f in files if f.exists()]:
+        date = file.stat().st_mtime
+        written, before = SELF_WRITES.get(file, (None, 0.0))
+        dates.append(before if date == written else date)
     return max(dates, default=0.0)
+
+
+def write_silently(target: Path, content: str | bytes | None) -> None:
+    """Writes a file (deletes it with None) without reloading the open pages."""
+    date = target.stat().st_mtime if target.exists() else 0.0
+    written, seen = SELF_WRITES.get(target, (None, date))
+    before = seen if date == written else date
+    if content is None:
+        target.unlink(missing_ok=True)
+        SELF_WRITES.pop(target, None)
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(content, bytes):
+        target.write_bytes(content)
+    else:
+        target.write_text(content)
+    SELF_WRITES[target] = (target.stat().st_mtime, before)
+
+
+def check_manifest(data: Any) -> dict[str, Any]:
+    """slides.json sent by the editor: a list of slides, each a path or an object with src."""
+    if not isinstance(data, dict) or not isinstance(data.get("slides"), list):
+        raise ValueError("slides.json needs a list of slides")
+    for entry in data["slides"]:
+        src = (
+            entry
+            if isinstance(entry, str)
+            else entry.get("src")
+            if isinstance(entry, dict)
+            else None
+        )
+        if (
+            not isinstance(src, str)
+            or not src
+            or src.startswith(("/", ".."))
+            or ".." in src.split("/")
+        ):
+            raise ValueError(f"invalid slide: {entry!r}")
+    if "footer" in data and not isinstance(data["footer"], list):
+        raise ValueError("footer must be a list")
+    return data
+
+
+def free_scene(project: Path, prefix: str) -> str:
+    """First unused `pages/<prefix>-N.json` of a presentation."""
+    prefix = re.sub(r"[^\w-]+", "-", prefix).strip("-") or "slide"
+    n = 1
+    while (project / "pages" / f"{prefix}-{n}.json").exists():
+        n += 1
+    return f"pages/{prefix}-{n}.json"
+
+
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif"}
+MAX_IMAGE = 25 * 1024 * 1024
+
+
+def save_asset(project: Path, name: Any, data: Any) -> str:
+    """Image sent by the editor (base64), saved under a free name in assets/."""
+    stem, dot, ext = str(name or "image.png").rpartition(".")
+    ext = f".{ext.lower()}" if dot else ".png"
+    if ext not in IMAGE_TYPES:
+        raise ValueError(f"not an image: {name!r}")
+    content = base64.b64decode(str(data), validate=True)
+    if not content or len(content) > MAX_IMAGE:
+        raise ValueError("image empty or too large")
+    stem = re.sub(r"[^\w-]+", "-", stem or "image").strip("-")[:60] or "image"
+    target = project / "assets" / f"{stem}{ext}"
+    n = 1
+    while target.exists() and target.read_bytes() != content:
+        n += 1
+        target = project / "assets" / f"{stem}-{n}{ext}"
+    if not target.exists():
+        write_silently(target, content)
+    return f"assets/{target.name}"
+
+
+def scene_file(project: Path, src: Any) -> Path:
+    """Path of a scene of the presentation: a .json file under pages/."""
+    if not isinstance(src, str) or not SCENE_PATH.fullmatch(src) or ".." in src.split("/"):
+        raise ValueError(f"invalid scene path: {src!r}")
+    target = (project / src).resolve()
+    if project not in target.parents:
+        raise ValueError(f"invalid scene path: {src!r}")
+    return target
 
 
 def server_files() -> list[Path]:
@@ -307,7 +396,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         values = new.values_for("", "Titre de la présentation", theme, "Ada Lovelace")
-        body = new.fill(file.read_text(), values).encode()
+        body = new.fill(file.read_text(), values, file.suffix == ".json").encode()
         self.send_response(200)
         self.send_header("Content-Type", self.guess_type(str(file)))
         self.send_header("Content-Length", str(len(body)))
@@ -374,6 +463,48 @@ class DeckHandler(SimpleHTTPRequestHandler):
             SELF_WRITES[target] = (target.stat().st_mtime, before)
         send_json(self, {**result, **bib.payload(project)})
 
+    def slides_post(self, project: Path, kind: str) -> None:
+        """Visual editor: slides.json (`__slides`), a scene (`__scene`) or the migration of an
+        older presentation (`__migrate`).
+
+        slides.json and the scenes are written silently, since the page that changed them reads
+        them again in place and tells the presenter window to reload. The migration rewrites
+        index.html and reloads every window. A scene sent without `src` is created under a free
+        name (`pages/slide-N.json`), returned in the answer, and `data: null` deletes one. An
+        image (`__asset`) is saved in assets/, the same file only once.
+        """
+        try:
+            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if kind == "__slides":
+                write_silently(project / migrate.MANIFEST, migrate.dump(check_manifest(data)))
+                answer: dict[str, Any] = {}
+            elif kind == "__migrate":
+                answer = {"slides": migrate.migrate_project(project)}
+            elif kind == "__asset":
+                answer = {"src": save_asset(project, data.get("name"), data.get("data"))}
+            else:
+                scene = data.get("data")
+                if scene is not None and not isinstance(scene, dict):
+                    raise ValueError("a scene is a JSON object")
+                src = data.get("src") or free_scene(project, str(data.get("prefix") or "slide"))
+                content = (
+                    None
+                    if scene is None
+                    else json.dumps(scene, indent=2, ensure_ascii=False) + "\n"
+                )
+                write_silently(scene_file(project, src), content)
+                answer = {"src": src}
+        except (
+            ValueError,
+            AttributeError,
+            OSError,
+            migrate.MigrationError,
+            binascii.Error,
+        ) as error:
+            send_json(self, {"error": str(error)}, 400)
+            return
+        send_json(self, answer)
+
     def collection_bib_post(self, action: str) -> None:
         """Home page: add, edit or delete references of presentations/references.bib."""
         try:
@@ -395,7 +526,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
             send_json(self, {"error": str(error)}, 400)
 
     def do_POST(self) -> None:
-        """Edit-mode feedback, notes, bibliography, GIF export or the home page library."""
+        """Edit-mode feedback, notes, bibliography, slides and scenes, GIF export or the library."""
         path = urlsplit(self.path).path
         if path.startswith("/__library"):
             self.library_post(path.removeprefix("/__library").strip("/") or "update")
@@ -406,6 +537,10 @@ class DeckHandler(SimpleHTTPRequestHandler):
         if (project := project_folder(self.path, "__bib")) is not None:
             self.bib_post(project)
             return
+        for kind in ("__slides", "__scene", "__migrate", "__asset"):
+            if (project := project_folder(self.path, kind)) is not None:
+                self.slides_post(project, kind)
+                return
         if (project := project_folder(self.path, "__thumb")) is not None:
             try:
                 data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -466,7 +601,10 @@ class DeckHandler(SimpleHTTPRequestHandler):
                 time.sleep(POLL_SECONDS)
                 quiet += POLL_SECONDS
                 now = latest_change(self.folders, files)
-                if now != last:
+                # A deleted file only lowers the date: nothing to reload.
+                if now < last:
+                    last = now
+                elif now > last:
                     last, quiet = now, 0.0
                     self.wfile.write(b"data: reload\n\n")
                 elif quiet >= PING_SECONDS:

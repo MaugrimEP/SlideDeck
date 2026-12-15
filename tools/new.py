@@ -1,4 +1,5 @@
 import argparse
+import json
 import shutil
 from datetime import date
 from pathlib import Path
@@ -14,10 +15,10 @@ def themes() -> list[str]:
     return sorted(path.stem for path in THEMES.glob("*.css"))
 
 
-def fill(text: str, values: dict[str, str]) -> str:
-    """Replaces the {{key}} placeholders of a template file."""
+def fill(text: str, values: dict[str, str], escape_json: bool = False) -> str:
+    """Replaces the {{key}} placeholders of a template file (JSON-escaped in a .json file)."""
     for key, value in values.items():
-        text = text.replace("{{" + key + "}}", value)
+        text = text.replace("{{" + key + "}}", json.dumps(value)[1:-1] if escape_json else value)
     return text
 
 
@@ -48,7 +49,7 @@ def main() -> None:
     values = values_for(target.relative_to(ROOT).as_posix(), title, args.theme, args.author)
     for file in target.rglob("*"):
         if file.is_file():
-            file.write_text(fill(file.read_text(), values))
+            file.write_text(fill(file.read_text(), values, file.suffix == ".json"))
     print(f"python3 tools/serve.py {target.relative_to(ROOT).as_posix()}")
 
 

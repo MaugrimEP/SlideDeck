@@ -45,6 +45,14 @@ def read_meta(folder: Path) -> dict[str, Any]:
         return {}
 
 
+def page_count(folder: Path) -> int:
+    """Number of slides: entries of slides.json, or the files of pages/ before it existed."""
+    try:
+        return len(json.loads((folder / "slides.json").read_text()).get("slides", []))
+    except (OSError, ValueError, AttributeError):
+        return len(list((folder / "pages").glob("*.js")))
+
+
 def title_of(folder: Path) -> str:
     match = re.search(r"<title>(.*?)</title>", (folder / "index.html").read_text(), re.S)
     return html.unescape(match.group(1).strip()) if match else folder.name
@@ -92,7 +100,7 @@ def entries() -> list[dict[str, Any]]:
                 "archived": bool(meta.get("archived")),
                 "starred": bool(meta.get("starred")),
                 "modified": modified(folder),
-                "pages": len(list((folder / "pages").glob("*.js"))),
+                "pages": page_count(folder),
                 "feedback": (folder / "feedback.json").exists(),
                 "notes": (folder / "notes.json").exists(),
                 "description": meta.get("description", ""),

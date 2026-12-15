@@ -27,6 +27,7 @@ const STRINGS = {
     "action.overview": "Slide overview",
     "action.laser": "Laser pointer",
     "action.bib": "Bibliography",
+    "action.editor": "Editing interface (show or hide)",
     // key names
     "key.space": "Space",
     "key.escape": "Esc",
@@ -231,6 +232,7 @@ const STRINGS = {
     "action.overview": "Vue d'ensemble des slides",
     "action.laser": "Pointeur laser",
     "action.bib": "Bibliographie",
+    "action.editor": "Interface d'édition (afficher ou masquer)",
     "key.space": "Espace",
     "key.escape": "Échap",
     "key.delete": "Suppr",

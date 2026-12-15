@@ -27,6 +27,7 @@ export const ACTIONS = {
   overview: ["g"],
   laser: ["l"],
   bib: ["b"],
+  editor: ["i"],
 };
 
 /** Backdrops around the stage, where "slide" reuses the paper colour (labels: `backdrop.<id>`). */

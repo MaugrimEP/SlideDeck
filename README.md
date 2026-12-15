@@ -63,9 +63,10 @@ python3 tools/serve.py                            # → http://localhost:8000/
 Open the printed address: the home page lists every presentation. Click **New presentation**
 to start one from a template, or open the five-slide example in `examples/getting_started/`.
 
-Eleven templates are available, each previewed live in the dialog: Paper (default), Madrid
+Twelve templates are available, each previewed live in the dialog: Paper (default), Madrid
 (the Beamer theme from Overleaf), Metropolis, Swiss, Midnight, Aurora, Editorial, Neo-brutalist,
-Blueprint, Chalkboard and Nord. A template is a stylesheet in `deck/themes/` that restyles the
+Blueprint, Chalkboard, Nord and Forest (research meetings, whose title page lists the agenda as
+green buttons and whose red and green blocks hold what was done and what comes next). A template is a stylesheet in `deck/themes/` that restyles the
 same building blocks (`title`, `cover`, `bullets`, `box` of `deck/components.js`, and the footer).
 
 ### Launch from anywhere (Linux)
@@ -134,6 +135,79 @@ The visual style is the one of a paper figure: paper background, navy ink, EB Ga
 category colours (blue, green, red) with translucent fills. Objects keep their identity: nodes
 move and merge rather than disappear and reappear. The example in
 `examples/getting_started` has slides built this way.
+
+### Editing interface (`i`)
+
+A presentation opens in **focus mode**, with the slide alone. Press `i`, or the **Edit** button
+that appears when the pointer nears the top left corner, to bring the interface around it, in
+the spirit of Google Slides:
+
+- a **menu bar** (File, Edit, View, Slide, Tools) and a **toolbar** with undo, the selection
+  tool, text box, rectangle, ellipse, line, arrow, image and formula, then the formatting of
+  the selected text. The overview, pen, laser, comments and bibliography keep their keys and
+  stay in the View and Tools menus.
+- a **vertical film strip** of the slides on the left, which uses the width of a 16:9 screen,
+  where a click opens a slide and the eye icon skips it when presenting.
+- a **step bar** under the slide, to jump to any step.
+- an optional **slide panel** on the right, with its file, function and number of steps.
+
+**Slides are added, duplicated, copied, pasted, deleted and moved** from the Slide menu, a
+right click on a thumbnail or the keys of Google Slides. After a click in the film strip,
+`Ctrl+C` / `Ctrl+X` / `Ctrl+V` copy, cut and paste the slide after the selected one, `Ctrl+D`
+duplicates it, `Del` deletes it and `Ctrl+↑` / `Ctrl+↓` move it, while `Ctrl+M` adds a slide.
+Slides are also dragged in the film strip to change their order. A new slide is a
+scene (`pages/slide-N.json`) with the layout you pick: title and text, two columns, title only,
+section header or blank. Each change rewrites `slides.json` and the page follows without
+reloading, while the presenter window reloads on the same slide. `Ctrl+Z` undoes the changes
+one after the other, even after a reload of the page. An older
+presentation that lists its slides in `index.html` is converted from the Slide menu first.
+
+**Elements of a visual slide are edited directly.** Click to select (Shift+click or a marquee
+for several), drag to move with magnetic guides (frame, centre, 80 px margins and the other
+elements), pull the handles to resize (Shift keeps the proportions, or a line at 45°), and
+draw rectangles, ellipses, lines and arrows with the toolbar. Arrows nudge the selection (Shift
+for 10 px), `Del` deletes it, `Ctrl+C` / `Ctrl+V` / `Ctrl+D` copy, paste and duplicate it, and
+`Ctrl+↑` / `Ctrl+↓` change the stacking order (with Shift, to the front or the back), also from
+a right click. While a slide is edited it is shown complete, the elements of other steps faded,
+and a new shape appears at the current step. Each change is saved to its `.json` file at once,
+and `Ctrl+Z` undoes it.
+
+**Slides written in code get a layer.** The same tools draw shapes, texts, formulas and images
+over a slide in code, in a layer saved next to it (`pages/<name>-overlay-N.json`, named by the
+`overlay` field of its entry in `slides.json`). The code itself is not touched, and the
+elements of the layer appear within its steps, without changing their timing. A duplicated or
+pasted slide gets its own copy of the layer.
+
+**Comments** of the edit mode (`e`) show as a badge on the thumbnails of the film strip, and a
+click on the badge opens them on that slide.
+
+**Text is written in place.** The Text tool adds a text box (a click, or a drag for its width),
+and a double-click or `Enter` writes in a text, a list or the label of a shape. Formulas are
+typed as `$…$` and drawn when the writing ends (`Esc` or a click elsewhere), and a pasted text
+keeps no formatting. The formatting bar sets the font (text or heading font of the theme), the
+size, bold, italic, underline, a colour of the theme, the alignment, and turns a text box into
+a bulleted list (one item per line) or back (`Ctrl+Shift+8`). While writing, bold,
+italic, underline and the colour apply to the selected words (`<b>`, `<i>`, `<u>`, a `c-blue`
+class), otherwise to the whole of the selected elements.
+
+**Format options** (side panel, or a right click on an element) show the selected elements:
+position and size, fill, outline (colour, thickness, dashes, corner radius), opacity, and their
+animation (the step where they appear, the entrance effect, the step where they leave). The
+Preview button plays the slide as it will be presented. The toolbar also adds a formula, whose
+LaTeX source is typed in the panel and drawn as you type, and an image, which can also be
+pasted or dropped on the page and is saved in the presentation's `assets/`.
+
+**Tables** come from the table button, whose grid picks the number of columns and rows as the
+pointer moves over it. A table takes the colours of the theme, with a header row (which the
+side panel turns off) and lightly banded rows. Once it is selected, a click picks a cell, a
+drag or Shift+click a range of cells, and a double-click or a letter writes in one (`Tab` goes
+to the next cell, and a new row after the last one). The borders between columns and between
+rows are dragged to resize them, and the frame moves the table. A right click inserts or
+deletes rows and columns, and evens out the widths of the chosen columns or the heights of the
+chosen rows.
+
+**Present** goes back to the slide alone, in fullscreen. The interface never shows in the
+presenter view, the thumbnails or an export. It is the shell of the upcoming visual editor.
 
 ### Presenter view (`s`)
 
@@ -239,12 +313,13 @@ All of them can be changed in **Options → Shortcuts**.
 | `f` | fullscreen | `p` | pen (`Ctrl+Z` undo, `c` clear) |
 | `o` | options | `e` | edit mode |
 | `h` | home page | `b` | bibliography |
-| `Esc` | leave the current mode | | |
+| `i` | editing interface (show or hide) | `Esc` | leave the current mode |
 
 ## Writing slides
 
-A presentation is a folder in which `index.html` lists the slides and the footer, while each
-slide lives in `pages/`. A slide builds its content **in its final state**, then describes how it appears:
+A presentation is a folder in which `slides.json` gives the order of the slides and the
+footer, while each slide lives in `pages/`. A slide builds its content **in its final state**,
+then describes how it appears:
 
 ```js
 import { gsap } from "gsap";
@@ -269,6 +344,42 @@ captures are exact. Shared building blocks (SVG, labels, KaTeX, arrows) are in
 [`deck/components.js`](deck/components.js), and colours come from the theme
 ([`deck/theme.css`](deck/theme.css)). The full rules (structure, design, motion) are in
 [`AGENTS.md`](AGENTS.md).
+
+**The order of the slides** lives in `slides.json`, next to `index.html`, which only calls
+`startDeck()`. An entry is a path, or an object for a named export, a factory or a footer context:
+
+```json
+{
+  "footer": ["Ada Lovelace", "My talk", "17/12/2026"],
+  "slides": [
+    "pages/cover.js",
+    { "src": "pages/plan.js", "export": "recap", "args": [1] },
+    { "src": "pages/mpnn.js", "context": { "src": "helpers.js", "export": "where", "args": [1] } },
+    "pages/objective.json"
+  ]
+}
+```
+
+Presentations made before this file existed list their slides in `index.html`, which still
+works. `python3 tools/migrate.py <presentation>` moves that list to `slides.json`.
+
+**Slides described as data.** A slide can also be a `pages/*.json` file, a list of elements
+(text, bullets, rectangles, ellipses, lines, arrows, formulas, images) in stage pixels, each
+appearing at a step with an entrance effect. This is the format of the upcoming visual editor,
+and an agent can write it too. See [`deck/scene.js`](deck/scene.js) for every property:
+
+```json
+{
+  "elements": [
+    { "id": "t1", "type": "text", "role": "title", "html": "Objective" },
+    { "id": "x1", "type": "text", "x": 160, "y": 240, "w": 1600, "h": 120, "size": 40,
+      "html": "A <b>bold</b> word and a formula $e^{i\\pi} + 1 = 0$" },
+    { "id": "r1", "type": "rect", "x": 160, "y": 420, "w": 480, "h": 280, "radius": 18,
+      "fill": "blue-fill", "stroke": "blue", "html": "A box", "step": 2, "enter": "pop" },
+    { "id": "a1", "type": "arrow", "x1": 680, "y1": 560, "x2": 940, "y2": 560, "step": 2 }
+  ]
+}
+```
 
 **Citations** use the author-year style. `cite()` and `citet()` return HTML to put in any text,
 `footcite()` writes the source of a slide above the footer, and `references()` builds the
@@ -324,19 +435,23 @@ SlideDeck is designed to be authored with a coding agent (Claude Code, Codex…)
 | `.venv/bin/python tools/review.py <presentation> [--clear]` | Edit-mode feedback → `.inspection/review/review.md` and annotated captures. |
 | `.venv/bin/python tools/gif.py <presentation> [--slide 3 5] [--combined]` | Animated GIFs (`--fps`, `--width`, `--hold`, `--once`). |
 | `python3 tools/bib.py <presentation> [--add DOI arXiv file.bib…]` | Shared bibliography: file used, cited keys (unknown ones flagged), additions. |
+| `python3 tools/migrate.py <presentation…> [--check]` | Moves the slide list of an older `index.html` to `slides.json`. |
 
 ## Project layout
 
 ```text
 deck/            the shared engine
                  deck.js (navigation), components.js, theme.css, themes/*.css (templates)
+                 manifest.js (slides.json), scene.js (slides described as data),
+                 editor.* (editing interface, i key), editor-slides.js (slide operations),
+                 editor-canvas.js (selecting, moving, resizing and drawing elements)
                  options.*, pen.js, laser.js, presenter.js + notes.js, overview.js,
                  export.js (HTML), print.js (PDF), review.* (edit mode), home.*, i18n.js,
                  bib.js + bibliography.js (citations and the b window)
 tools/           serve.py · slidedeck (launcher) · tray.py (top bar icon) · library.py · capture.py · review.py · gif.py
-                 new.py · bib.py
+                 new.py · bib.py · migrate.py
 templates/       starting point for new presentations
-presentations/   <year>/<name>/ index.html · pages/*.js · assets/ · meta.json · notes.json
+presentations/   <year>/<name>/ index.html · slides.json · pages/*.js|json · assets/ · meta.json · notes.json
                  references.bib (bibliography shared by every presentation)
                  (ignored by Git, so you can keep it in a repository of its own)
 examples/        <name>/ a bundled example, shown on the home page like your presentations

@@ -26,12 +26,9 @@
     <main class="stage"></main>
     <script type="module">
       import { fontsReady, startDeck } from "deck/deck.js";
-      import cover from "./pages/cover.js";
-      import outline from "./pages/outline.js";
-      import content from "./pages/content.js";
 
       await fontsReady();
-      startDeck([cover, outline, content], { footer: ["{{author}}", "{{title}}", "{{date}}"] });
+      startDeck();
     </script>
   </body>
 </html>
