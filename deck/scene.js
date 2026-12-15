@@ -70,14 +70,8 @@ export function renderScene(root, data, base = location.href) {
   const built = (data.elements ?? [])
     .filter((element) => element && RENDER[element.type])
     .map((element) => {
-      const node = RENDER[element.type](root, element, base);
-      node.classList.add("el", `el-${element.type}`);
-      if (element.id) {
-        node.dataset.id = element.id;
-        nodes.set(element.id, node);
-      }
-      if (element.rotate) gsap.set(node, { rotation: element.rotate });
-      if (element.opacity !== undefined) node.style.opacity = element.opacity;
+      const node = renderElement(root, element, base);
+      if (element.id) nodes.set(element.id, node);
       return { element, node };
     });
   const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
@@ -98,6 +92,19 @@ export function renderScene(root, data, base = location.href) {
 }
 
 const step = (value) => Math.max(1, Math.round(Number(value) || 1));
+
+/** DOM node of one element, appended to `root` (the editor redraws an element alone with it). */
+export function renderElement(root, element, base = location.href) {
+  const node = RENDER[element.type](root, element, base);
+  node.classList.add("el", `el-${element.type}`);
+  if (element.id) node.dataset.id = element.id;
+  if (element.rotate) gsap.set(node, { rotation: element.rotate });
+  if (element.opacity !== undefined) node.style.opacity = element.opacity;
+  return node;
+}
+
+/** Visible at step `s` (from 1): entered and not left yet. */
+export const visibleAt = (element, s) => step(element.step) <= s && !(element.exit && step(element.exit) <= s);
 
 function enter(tl, node, element, at) {
   const kind = element.enter ?? DEFAULT_ENTER[element.type] ?? "fade";

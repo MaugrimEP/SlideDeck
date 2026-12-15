@@ -50,6 +50,7 @@ export function createPresenter({ slides, numbers, names, notes, footer, apply, 
     } else if (data.deck === "goto" || data.deck === "state") apply.to(data.index, data.step, data.animate);
     else if (data.deck === "laser") onLaser(data.x, data.y, data.visible, data.trail, data.look);
     else if (data.deck === "pen") pen.remote(data);
+    else if (data.deck === "reload") location.reload();
     else if (data.deck === "hidden") {
       notes.setHiddenKeys(data.keys);
       view?.redraw();
@@ -101,6 +102,8 @@ export function createPresenter({ slides, numbers, names, notes, footer, apply, 
     refresh: (index, step, count) => view?.update(index, step, count),
     laser: (x, y, visible, trail, look) => post({ deck: "laser", x, y, visible, trail, look }),
     /** Hidden slides changed in the overview: the other window skips them too. */
+    /** The slides changed on disk (visual editor): the other window loads them again. */
+    reloadPeers: () => post({ deck: "reload" }),
     hidden(keys) {
       post({ deck: "hidden", keys });
       view?.redraw();

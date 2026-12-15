@@ -141,21 +141,33 @@ A presentation opens in **focus mode**, with the slide alone. Press `i`, or the 
 that appears when the pointer nears the top left corner, to bring the interface around it, in
 the spirit of Google Slides:
 
-- a **menu bar** (File, Edit, View, Slide, Tools) and a **toolbar** to add a slide (from a
-  layout), undo and open the overview. The pen, laser, comments and bibliography keep their
-  keys and stay in the Tools menu.
+- a **menu bar** (File, Edit, View, Slide, Tools) and a **toolbar** with undo, the selection
+  tool, rectangle, ellipse, line and arrow, and the overview. The pen, laser, comments and
+  bibliography keep their keys and stay in the Tools menu.
 - a **vertical film strip** of the slides on the left, which uses the width of a 16:9 screen,
   where a click opens a slide and the eye icon skips it when presenting.
 - a **step bar** under the slide, to jump to any step.
 - an optional **slide panel** on the right, with its file, function and number of steps.
 
-**Slides are added, duplicated, deleted and moved** from the toolbar, the Slide menu, a right
-click on a thumbnail or the keys of Google Slides (`Ctrl+M`, `Ctrl+D`, `Del` in the film strip,
-`Ctrl+↑` / `Ctrl+↓`), and dragged in the film strip to change their order. A new slide is a
+**Slides are added, duplicated, copied, pasted, deleted and moved** from the Slide menu, a
+right click on a thumbnail or the keys of Google Slides. After a click in the film strip,
+`Ctrl+C` / `Ctrl+X` / `Ctrl+V` copy, cut and paste the slide after the selected one, `Ctrl+D`
+duplicates it, `Del` deletes it and `Ctrl+↑` / `Ctrl+↓` move it, while `Ctrl+M` adds a slide.
+Slides are also dragged in the film strip to change their order. A new slide is a
 scene (`pages/slide-N.json`) with the layout you pick: title and text, two columns, title only,
 section header or blank. Each change rewrites `slides.json`, the open windows reload on the
 slide that was touched, and `Ctrl+Z` undoes it (several times, even after the reload). An older
 presentation that lists its slides in `index.html` is converted from the Slide menu first.
+
+**Elements of a visual slide are edited directly.** Click to select (Shift+click or a marquee
+for several), drag to move with magnetic guides (frame, centre, 80 px margins and the other
+elements), pull the handles to resize (Shift keeps the proportions, or a line at 45°), and
+draw rectangles, ellipses, lines and arrows with the toolbar. Arrows nudge the selection (Shift
+for 10 px), `Del` deletes it, `Ctrl+C` / `Ctrl+V` / `Ctrl+D` copy, paste and duplicate it, and
+`Ctrl+↑` / `Ctrl+↓` change the stacking order (with Shift, to the front or the back), also from
+a right click. While a slide is edited it is shown complete, the elements of other steps faded,
+and a new shape appears at the current step. Each change is saved to its `.json` file at once,
+and `Ctrl+Z` undoes it. Slides written in code are not edited here.
 
 **Present** goes back to the slide alone, in fullscreen. The interface never shows in the
 presenter view, the thumbnails or an export. It is the shell of the upcoming visual editor.
@@ -394,7 +406,8 @@ SlideDeck is designed to be authored with a coding agent (Claude Code, Codex…)
 deck/            the shared engine
                  deck.js (navigation), components.js, theme.css, themes/*.css (templates)
                  manifest.js (slides.json), scene.js (slides described as data),
-                 editor.* (editing interface, i key), editor-slides.js (slide operations)
+                 editor.* (editing interface, i key), editor-slides.js (slide operations),
+                 editor-canvas.js (selecting, moving, resizing and drawing elements)
                  options.*, pen.js, laser.js, presenter.js + notes.js, overview.js,
                  export.js (HTML), print.js (PDF), review.* (edit mode), home.*, i18n.js,
                  bib.js + bibliography.js (citations and the b window)

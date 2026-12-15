@@ -26,7 +26,8 @@ SlideDeck/
 │                         # ui.css (couleurs de l'interface, mode clair et sombre),
 │                         # manifest.js (lecture de slides.json), scene.js (slides décrites en JSON),
 │                         # editor.* (interface d'édition autour de la scène, touche i),
-│                         # editor-slides.js (ajouter, dupliquer, supprimer, déplacer des slides)
+│                         # editor-slides.js (ajouter, dupliquer, supprimer, déplacer des slides),
+│                         # editor-canvas.js (sélectionner, déplacer, redimensionner, dessiner des éléments)
 ├── tools/                # serve.py (aperçu + accueil), slidedeck (lanceur, --install), tray.py (icône de la barre du haut), library.py (accueil), capture.py (storyboard), review.py (retours), gif.py (export GIF), bib.py (bibliographie), new.py, migrate.py (index.html → slides.json)
 ├── templates/presentation/
 ├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)
@@ -122,6 +123,8 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
   `"stroke": "blue"`, `"color": "ink-soft"`), les polices `serif` ou `display`.
 - Un texte accepte du HTML simple (`<b>`, `<i>`, `<u>`) et des formules `$…$`. Un texte avec
   `"role": "title"` prend la place et le style du titre du thème.
+- L'utilisateur modifie aussi les scènes dans l'éditeur (position, taille, nouvelles formes avec
+  des `id` comme `rect1`). Relire le fichier avant de le changer et garder les `id` existants.
 - Choisir une scène pour une slide de texte, de formes et de formules que l'utilisateur voudra
   retoucher à la main. Garder le code dès qu'il faut calculer (graphe, matrice, animation qui
   transforme des objets).

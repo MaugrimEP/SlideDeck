@@ -6,6 +6,7 @@
  * undo stack kept in sessionStorage, so that Ctrl+Z still works after that reload: the stack
  * stores the previous order and the previous content of every scene file it wrote or deleted.
  */
+import { readClipboard, writeClipboard } from "./editor-canvas.js";
 import { currentManifest, normalize, sceneName } from "./manifest.js";
 
 const UNDO_KEY = `deck-editor-undo:${location.pathname}`;
@@ -124,6 +125,46 @@ export function createSlideOps() {
       const undo = await snapshot();
       slides.splice(to, 0, ...slides.splice(from, 1));
       await commit(slides, { undo, focus: to, message: "moved" });
+    },
+
+    /** Copies the slide to the editor's clipboard (a scene travels with its content). */
+    async copy(index) {
+      const entry = raw()[index];
+      const scene = isScene(entry) ? await readScene(normalize(entry).src) : null;
+      writeClipboard({ kind: "slide", path: location.pathname, entry, scene });
+    },
+
+    /** True when the clipboard holds a slide that can be pasted here. */
+    canPaste() {
+      const clip = readClipboard();
+      return clip?.kind === "slide" && (Boolean(clip.scene) || clip.path === location.pathname);
+    },
+
+    /**
+     * Pastes the copied slide at `at`: a scene as a new file, a code slide as the same entry,
+     * which only makes sense in its own presentation.
+     */
+    async paste(at) {
+      const clip = readClipboard();
+      if (clip?.kind !== "slide") return;
+      const slides = raw();
+      let entry = structuredClone(clip.entry);
+      let created = [];
+      if (clip.scene) {
+        const name = sceneName(normalize(entry).src);
+        const answer = await post("__scene", { data: clip.scene, prefix: `${name}-copy` });
+        entry = typeof entry === "string" ? answer.src : { ...entry, src: answer.src };
+        created = [answer.src];
+      } else if (clip.path !== location.pathname) throw new Error("code-elsewhere");
+      const undo = await snapshot([], created);
+      slides.splice(at, 0, entry);
+      await commit(slides, { undo, focus: at, message: "pasted" });
+    },
+
+    /** Cut: copy, then delete. */
+    async cut(index) {
+      await this.copy(index);
+      await this.remove(index);
     },
 
     canUndo: () => stack().length > 0,

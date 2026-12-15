@@ -136,6 +136,8 @@ export async function startDeck(list, config = {}) {
 
   function show(index, step, animate) {
     state.tween?.kill();
+    // A slide being edited is shown still, in its final state (deck/editor-canvas.js).
+    if (editor?.editing(index)) animate = false;
     let changed = false;
     if (index !== state.index) {
       const old = state.current;
@@ -239,7 +241,19 @@ export async function startDeck(list, config = {}) {
     openExport: () => options.toggle(true, "export"),
     extraInset: () => review.inset(),
     onLayout: () => fit(),
+    stage,
+    current: () => state.current,
+    /** Builds the current slide again (its scene changed), on the same step. */
+    refresh() {
+      const { index, step } = state;
+      state.index = -1;
+      show(index, step, false);
+    },
+    /** A scene was saved: the presenter window loads it again. */
+    onSaved: () => presenter.reloadPeers(),
   });
+  // Hidden slides are known once notes.json is read.
+  notes.ready.then(() => editor.refreshHidden());
   // The toolbar shows which tool is on (pen, laser, comments).
   const syncModes = () => {
     editor.setMode("pen", pen.active());

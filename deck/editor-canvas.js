@@ -1,0 +1,712 @@
+/**
+ * Direct manipulation of the elements of a scene slide (deck/scene.js) in the editor: select
+ * (click, Shift+click, marquee), move with magnetic guides, resize with handles, draw shapes
+ * and lines, copy and paste, delete, change the stacking order and undo.
+ *
+ * A layer laid over the stage, in its 1920×1080 coordinates, catches the pointer. While a slide
+ * is edited it is shown in its final state, the elements of other steps faded, so that every
+ * element can be reached. A change is applied to the scene object the slide renders from, the
+ * slide is built again in place, and the scene file is saved shortly after (tools/serve.py).
+ * Code slides are not editable here.
+ */
+import { renderElement, visibleAt } from "./scene.js";
+
+const NS_STAGE = { w: 1920, h: 1080 };
+/** Snapping distance and handle size, in screen pixels. */
+const SNAP = 7;
+const MIN_SIZE = 8;
+const SAVE_DELAY = 400;
+const NUDGE_PAUSE = 800;
+const HISTORY_LIMIT = 100;
+const MARGIN = 80;
+const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+const LINES = new Set(["line", "arrow"]);
+const CLIPBOARD_KEY = "deck-editor-clipboard";
+/** Look of a new shape: the theme's category colours, translucent fill and plain stroke. */
+const NEW_SHAPE = {
+  rect: { fill: "blue-fill", stroke: "blue", strokeWidth: 3, radius: 12 },
+  ellipse: { fill: "green-fill", stroke: "green", strokeWidth: 3 },
+  line: { stroke: "ink", strokeWidth: 3 },
+  arrow: { stroke: "ink", strokeWidth: 3 },
+};
+const DEFAULT_SIZE = { w: 360, h: 220 };
+
+export const SHAPE_TOOLS = ["rect", "ellipse", "line", "arrow"];
+
+/**
+ * `stage`: the deck's stage. `slides`, `entries`: the slides and their manifest entries.
+ * `current()`: the mounted slide `{ el, tl, stops }`. `position()`: `{ index, step }`.
+ * `refresh()`: builds the current slide again. `onSaved(index)`: a scene file was written.
+ * `onTool(tool)`: the tool changed. `onContext(point)`: right click on an element.
+ * `onError(message)`: a save failed.
+ */
+export function createCanvas({ stage, slides, entries, current, position, refresh, onSaved, onTool, onContext, onError }) {
+  const layer = document.createElement("div");
+  layer.className = "ed-canvas";
+  stage.appendChild(layer);
+  const state = { on: false, tool: "select", selection: [], drag: null, hover: null };
+  const history = new Map();
+  let lastNudge = 0;
+  let saveTimer = null;
+
+  // ---------- data ----------
+
+  const scene = (index = position().index) => slides[index]?.scene ?? null;
+  const elements = () => (scene().elements ??= []);
+  const byId = (id) => elements().find((element) => element.id === id);
+  const selected = () => state.selection.map(byId).filter(Boolean);
+  const nodeOf = (id) => current()?.el.querySelector(`[data-id="${CSS.escape(id)}"]`) ?? null;
+  const isLine = (element) => LINES.has(element.type);
+  const scale = () => stage.getBoundingClientRect().width / NS_STAGE.w;
+
+  /** Editable: a scene slide whose file is known. */
+  const editable = (index) => Boolean(scene(index)) && Boolean(entries[index]?.src?.endsWith(".json"));
+
+  /** Box of an element in stage pixels, measured on the slide (titles and lists have no size). */
+  function bounds(element) {
+    if (isLine(element)) {
+      const { x1 = 0, y1 = 0, x2 = 0, y2 = 0 } = element;
+      return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+    }
+    const node = nodeOf(element.id);
+    if (node) return { x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight };
+    return { x: element.x ?? 0, y: element.y ?? 0, w: element.w ?? 0, h: element.h ?? 0 };
+  }
+
+  function union(boxes) {
+    const x = Math.min(...boxes.map((b) => b.x));
+    const y = Math.min(...boxes.map((b) => b.y));
+    return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+  }
+
+  function point(event) {
+    const rect = stage.getBoundingClientRect();
+    const k = rect.width / NS_STAGE.w;
+    return { x: (event.clientX - rect.left) / k, y: (event.clientY - rect.top) / k };
+  }
+
+  /** Topmost element under a stage point (a line within a few pixels of its stroke). */
+  function hit(p) {
+    const tolerance = SNAP / scale();
+    const list = elements();
+    for (let i = list.length - 1; i >= 0; i--) {
+      const element = list[i];
+      if (!element.id) continue;
+      if (isLine(element)) {
+        if (distance(p, element) <= Math.max(tolerance, (element.strokeWidth ?? 3) / 2 + 2)) return element;
+      } else {
+        const b = bounds(element);
+        if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return element;
+      }
+    }
+    return null;
+  }
+
+  function freshId(type) {
+    const prefix = { rect: "rect", ellipse: "ellipse", line: "line", arrow: "arrow" }[type] ?? type;
+    const used = new Set(elements().map((element) => element.id));
+    let n = 1;
+    while (used.has(`${prefix}${n}`)) n++;
+    return `${prefix}${n}`;
+  }
+
+  // ---------- history and saving ----------
+
+  /** The scene and the selection, as Ctrl+Z restores them. */
+  const record = () => JSON.stringify({ scene: scene(), selection: state.selection });
+
+  function remember(snapshot = record()) {
+    const { index } = position();
+    if (!history.has(index)) history.set(index, []);
+    const list = history.get(index);
+    list.push(snapshot);
+    if (list.length > HISTORY_LIMIT) list.shift();
+  }
+
+  /** The scene changed: build the slide again and save it a moment later. */
+  function changed() {
+    const { index } = position();
+    refresh();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => save(index), SAVE_DELAY);
+  }
+
+  async function save(index) {
+    saveTimer = null;
+    try {
+      const response = await fetch(new URL("__scene", location.href), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ src: entries[index].src, data: scene(index) }),
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? response.status);
+      onSaved(index);
+    } catch (error) {
+      onError(error.message);
+    }
+  }
+
+  /** Replaces the scene's content in place (the slide function keeps the same object). */
+  function restore(snapshot) {
+    const { scene: saved, selection } = JSON.parse(snapshot);
+    const data = scene();
+    for (const key of Object.keys(data)) delete data[key];
+    Object.assign(data, saved);
+    state.selection = selection.filter((id) => byId(id));
+  }
+
+  // ---------- pointer ----------
+
+  layer.addEventListener("pointerdown", (event) => {
+    if (!state.on || event.button === 1) return;
+    const p = point(event);
+    if (event.button === 2) {
+      const element = hit(p);
+      if (element && !state.selection.includes(element.id)) state.selection = [element.id];
+      if (!element) state.selection = [];
+      draw();
+      return;
+    }
+    event.preventDefault();
+    layer.setPointerCapture(event.pointerId);
+    if (state.tool !== "select") {
+      state.drag = { kind: "create", start: p, end: p, shift: event.shiftKey };
+      return draw();
+    }
+    const handle = event.target.dataset.handle;
+    if (handle) {
+      const [element] = selected();
+      state.drag = { kind: "resize", handle, id: element.id, before: structuredClone(element), box: bounds(element), start: p, snapshot: record() };
+      return;
+    }
+    const element = hit(p);
+    if (element) {
+      if (event.shiftKey) state.selection = toggle(state.selection, element.id);
+      else if (!state.selection.includes(element.id)) state.selection = [element.id];
+      const moving = selected();
+      state.drag = moving.length
+        ? { kind: "move", start: p, dx: 0, dy: 0, box: union(moving.map(bounds)), boxes: moving.map((e) => [e, bounds(e)]), snapshot: record() }
+        : null;
+    } else {
+      if (!event.shiftKey) state.selection = [];
+      state.drag = { kind: "marquee", start: p, end: p, base: [...state.selection] };
+    }
+    draw();
+  });
+
+  layer.addEventListener("pointermove", (event) => {
+    if (!state.on) return;
+    const p = point(event);
+    const drag = state.drag;
+    if (!drag) {
+      const element = state.tool === "select" ? hit(p) : null;
+      if (element?.id !== state.hover) (state.hover = element?.id ?? null), draw();
+      layer.style.cursor = state.tool !== "select" ? "crosshair" : element ? "move" : "default";
+      return;
+    }
+    if (drag.kind === "move") moveTo(p, event.shiftKey);
+    else if (drag.kind === "resize") resizeTo(p, event.shiftKey);
+    else if (drag.kind === "marquee") {
+      drag.end = p;
+      const box = rectOf(drag.start, p);
+      const inside = elements().filter((e) => e.id && intersects(bounds(e), box)).map((e) => e.id);
+      state.selection = [...new Set([...drag.base, ...inside])];
+      draw();
+    } else if (drag.kind === "create") {
+      drag.end = p;
+      drag.shift = event.shiftKey;
+      draw();
+    }
+  });
+
+  layer.addEventListener("pointerup", () => finish());
+  layer.addEventListener("pointercancel", () => finish(true));
+  layer.addEventListener("pointerleave", () => state.hover && ((state.hover = null), draw()));
+  layer.addEventListener("contextmenu", (event) => {
+    if (!state.on) return;
+    event.preventDefault();
+    onContext({ x: event.clientX, y: event.clientY });
+  });
+
+  function finish(cancel = false) {
+    const drag = state.drag;
+    state.drag = null;
+    guides([]);
+    if (!drag) return;
+    if (drag.kind === "move") {
+      for (const [element] of drag.boxes) {
+        const node = nodeOf(element.id);
+        if (node) node.style.translate = "";
+      }
+      if (cancel || (!drag.dx && !drag.dy)) return draw();
+      remember(drag.snapshot);
+      for (const [element, box] of drag.boxes) translate(element, box, drag.dx, drag.dy);
+      changed();
+    } else if (drag.kind === "resize") {
+      if (cancel || JSON.stringify(byId(drag.id)) === JSON.stringify(drag.before)) return draw();
+      remember(drag.snapshot);
+      changed();
+    } else if (drag.kind === "create" && !cancel) create(drag);
+    else draw();
+  }
+
+  // ---------- moving ----------
+
+  function moveTo(p, shift) {
+    const drag = state.drag;
+    let dx = p.x - drag.start.x;
+    let dy = p.y - drag.start.y;
+    // Shift keeps the move horizontal or vertical.
+    if (shift) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+    const ids = new Set(state.selection);
+    const snapped = snap(drag.box, dx, dy, ids, shift);
+    drag.dx = Math.round(snapped.dx);
+    drag.dy = Math.round(snapped.dy);
+    for (const [element] of drag.boxes) {
+      const node = nodeOf(element.id);
+      if (node) node.style.translate = `${drag.dx}px ${drag.dy}px`;
+    }
+    guides(snapped.lines);
+    draw({ dx: drag.dx, dy: drag.dy });
+  }
+
+  /** Lines the moving box can stick to: the frame, its centre, the margins, the other elements. */
+  function targets(ids) {
+    const xs = [0, MARGIN, NS_STAGE.w / 2, NS_STAGE.w - MARGIN, NS_STAGE.w];
+    const ys = [0, MARGIN, NS_STAGE.h / 2, NS_STAGE.h - MARGIN, NS_STAGE.h];
+    for (const element of elements()) {
+      if (!element.id || ids.has(element.id)) continue;
+      const b = bounds(element);
+      xs.push(b.x, b.x + b.w / 2, b.x + b.w);
+      ys.push(b.y, b.y + b.h / 2, b.y + b.h);
+    }
+    return { xs, ys };
+  }
+
+  /** Shift (dx, dy) so that an edge or the centre of `box` meets the nearest guide. */
+  function snap(box, dx, dy, ids, locked = false) {
+    const { xs, ys } = targets(ids);
+    const tolerance = SNAP / scale();
+    const best = (values, candidates) => {
+      let found = null;
+      for (const c of candidates) for (const v of values) if (Math.abs(v - c) <= tolerance && (!found || Math.abs(v - c) < Math.abs(found.delta))) found = { delta: v - c, at: v };
+      return found;
+    };
+    const fx = locked && dx === 0 ? null : best(xs, [box.x + dx, box.x + box.w / 2 + dx, box.x + box.w + dx]);
+    const fy = locked && dy === 0 ? null : best(ys, [box.y + dy, box.y + box.h / 2 + dy, box.y + box.h + dy]);
+    const lines = [];
+    if (fx) (dx += fx.delta), lines.push({ x: fx.at });
+    if (fy) (dy += fy.delta), lines.push({ y: fy.at });
+    return { dx, dy, lines };
+  }
+
+  /** Writes a move into an element. Titles and lists placed by the theme get a position. */
+  function translate(element, box, dx, dy) {
+    if (isLine(element)) {
+      for (const key of ["x1", "x2"]) element[key] = Math.round((element[key] ?? 0) + dx);
+      for (const key of ["y1", "y2"]) element[key] = Math.round((element[key] ?? 0) + dy);
+      return;
+    }
+    element.x = Math.round(box.x + dx);
+    element.y = Math.round(box.y + dy);
+    if (element.w === undefined) element.w = Math.round(box.w);
+  }
+
+  // ---------- resizing ----------
+
+  function resizeTo(p, shift) {
+    const drag = state.drag;
+    const element = byId(drag.id);
+    const tolerance = SNAP / scale();
+    const { xs, ys } = targets(new Set([drag.id]));
+    const stick = (value, values) => {
+      const near = values.filter((v) => Math.abs(v - value) <= tolerance).sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0];
+      return near ?? value;
+    };
+    const lines = [];
+    if (isLine(element)) {
+      // Endpoints: Shift keeps the angle a multiple of 45°.
+      const [mx, my, ox, oy] = drag.handle === "p1" ? ["x1", "y1", "x2", "y2"] : ["x2", "y2", "x1", "y1"];
+      let x = p.x;
+      let y = p.y;
+      if (shift) {
+        const angle = Math.round(Math.atan2(y - drag.before[oy], x - drag.before[ox]) / (Math.PI / 4)) * (Math.PI / 4);
+        const length = Math.hypot(x - drag.before[ox], y - drag.before[oy]);
+        x = drag.before[ox] + Math.cos(angle) * length;
+        y = drag.before[oy] + Math.sin(angle) * length;
+      } else {
+        x = stick(x, xs);
+        y = stick(y, ys);
+        if (x !== p.x) lines.push({ x });
+        if (y !== p.y) lines.push({ y });
+      }
+      element[mx] = Math.round(x);
+      element[my] = Math.round(y);
+    } else {
+      const b = drag.box;
+      let left = b.x;
+      let top = b.y;
+      let right = b.x + b.w;
+      let bottom = b.y + b.h;
+      const h = drag.handle;
+      if (h.includes("w")) left = stick(p.x, xs);
+      if (h.includes("e")) right = stick(p.x, xs);
+      if (h.includes("n")) top = stick(p.y, ys);
+      if (h.includes("s")) bottom = stick(p.y, ys);
+      // Shift on a corner keeps the proportions.
+      if (shift && h.length === 2 && b.w && b.h) {
+        const ratio = b.w / b.h;
+        const w = Math.abs(right - left);
+        const hgt = w / ratio;
+        if (h.includes("n")) top = bottom - hgt;
+        else bottom = top + hgt;
+      }
+      if (right - left < MIN_SIZE) h.includes("w") ? (left = right - MIN_SIZE) : (right = left + MIN_SIZE);
+      if (bottom - top < MIN_SIZE) h.includes("n") ? (top = bottom - MIN_SIZE) : (bottom = top + MIN_SIZE);
+      for (const [edge, value, raw] of [["x", left, p.x], ["x", right, p.x], ["y", top, p.y], ["y", bottom, p.y]]) {
+        if (value !== raw && Math.abs(value - raw) <= tolerance) lines.push({ [edge]: value });
+      }
+      Object.assign(element, { x: Math.round(left), y: Math.round(top), w: Math.round(right - left), h: Math.round(bottom - top) });
+    }
+    redrawElement(element);
+    guides(lines);
+    draw();
+  }
+
+  /** Draws one element again in place (during a resize), faded if it is out of this step. */
+  function redrawElement(element) {
+    const old = nodeOf(element.id);
+    const slide = current()?.el;
+    if (!old || !slide) return;
+    const node = renderElement(slide, element);
+    slide.insertBefore(node, old);
+    node.classList.toggle("ed-ghost", old.classList.contains("ed-ghost"));
+    old.remove();
+  }
+
+  // ---------- creating ----------
+
+  function create(drag) {
+    const type = state.tool;
+    let { start: a, end: b } = drag;
+    const dragged = Math.hypot(b.x - a.x, b.y - a.y) * scale() > 4;
+    const element = { id: freshId(type), type, ...structuredClone(NEW_SHAPE[type]) };
+    const step = position().step + 1;
+    if (step > 1) element.step = step;
+    if (LINES.has(type)) {
+      if (!dragged) b = { x: a.x + DEFAULT_SIZE.w, y: a.y };
+      else if (drag.shift) b = snapAngle(a, b);
+      Object.assign(element, { x1: Math.round(a.x), y1: Math.round(a.y), x2: Math.round(b.x), y2: Math.round(b.y) });
+    } else {
+      let box = dragged ? rectOf(a, b) : { x: a.x - DEFAULT_SIZE.w / 2, y: a.y - DEFAULT_SIZE.h / 2, w: DEFAULT_SIZE.w, h: DEFAULT_SIZE.h };
+      if (dragged && drag.shift) box = { ...box, w: Math.max(box.w, box.h), h: Math.max(box.w, box.h) };
+      Object.assign(element, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(Math.max(box.w, MIN_SIZE)), h: Math.round(Math.max(box.h, MIN_SIZE)) });
+    }
+    remember();
+    elements().push(element);
+    state.selection = [element.id];
+    setTool("select");
+    changed();
+  }
+
+  // ---------- drawing the layer ----------
+
+  function guides(lines) {
+    layer.querySelectorAll(".ed-guide").forEach((node) => node.remove());
+    for (const line of lines) {
+      const node = document.createElement("div");
+      node.className = `ed-guide ${line.x !== undefined ? "v" : "h"}`;
+      if (line.x !== undefined) node.style.left = `${line.x}px`;
+      else node.style.top = `${line.y}px`;
+      layer.appendChild(node);
+    }
+  }
+
+  /** Selection boxes, handles, hover outline, marquee and the shape being drawn. */
+  function draw(offset = { dx: 0, dy: 0 }) {
+    layer.querySelectorAll(":scope > :not(.ed-guide)").forEach((node) => node.remove());
+    layer.style.setProperty("--ed-inv", 1 / (scale() || 1));
+    if (!state.on) return;
+    const add = (className, box) => {
+      const node = document.createElement("div");
+      node.className = className;
+      Object.assign(node.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+      layer.appendChild(node);
+      return node;
+    };
+    const hover = state.hover && !state.selection.includes(state.hover) ? byId(state.hover) : null;
+    if (hover && !state.drag) add("ed-hover", bounds(hover));
+    const list = selected();
+    for (const element of list) {
+      const b = bounds(element);
+      const box = { ...b, x: b.x + offset.dx, y: b.y + offset.dy };
+      if (!isLine(element)) add("ed-box", box);
+    }
+    if (list.length === 1 && !(state.drag?.kind === "move")) {
+      const [element] = list;
+      if (isLine(element)) {
+        for (const [handle, x, y] of [["p1", element.x1, element.y1], ["p2", element.x2, element.y2]]) {
+          const node = add("ed-handle round", { x, y, w: 0, h: 0 });
+          node.dataset.handle = handle;
+        }
+        add("ed-line-box", bounds(element));
+      } else {
+        const b = bounds(element);
+        for (const handle of HANDLES) {
+          const x = b.x + (handle.includes("w") ? 0 : handle.includes("e") ? b.w : b.w / 2);
+          const y = b.y + (handle.includes("n") ? 0 : handle.includes("s") ? b.h : b.h / 2);
+          const node = add(`ed-handle ${handle}`, { x, y, w: 0, h: 0 });
+          node.dataset.handle = handle;
+        }
+      }
+    } else if (list.length > 1) {
+      const group = union(list.map(bounds));
+      add("ed-group", { ...group, x: group.x + offset.dx, y: group.y + offset.dy });
+    }
+    const drag = state.drag;
+    if (drag?.kind === "marquee") add("ed-marquee", rectOf(drag.start, drag.end));
+    if (drag?.kind === "create") {
+      if (LINES.has(state.tool)) {
+        const end = drag.shift ? snapAngle(drag.start, drag.end) : drag.end;
+        const length = Math.hypot(end.x - drag.start.x, end.y - drag.start.y);
+        const node = add("ed-draft-line", { x: drag.start.x, y: drag.start.y, w: length, h: 0 });
+        node.style.rotate = `${Math.atan2(end.y - drag.start.y, end.x - drag.start.x)}rad`;
+      } else {
+        let box = rectOf(drag.start, drag.end);
+        if (drag.shift) box = { ...box, w: Math.max(box.w, box.h), h: Math.max(box.w, box.h) };
+        add(`ed-draft ${state.tool}`, box);
+      }
+    }
+  }
+
+  /** Faded elements: those that are not on screen at the current step. */
+  function ghost() {
+    const { step } = position();
+    for (const element of elements()) {
+      const node = element.id ? nodeOf(element.id) : null;
+      node?.classList.toggle("ed-ghost", !visibleAt(element, step + 1));
+    }
+  }
+
+  // ---------- operations ----------
+
+  function setTool(tool) {
+    state.tool = tool;
+    layer.dataset.tool = tool;
+    if (tool !== "select") state.selection = [];
+    onTool(tool);
+    draw();
+  }
+
+  function removeSelected() {
+    if (!state.selection.length) return false;
+    remember();
+    const ids = new Set(state.selection);
+    scene().elements = elements().filter((element) => !ids.has(element.id));
+    state.selection = [];
+    changed();
+    return true;
+  }
+
+  function nudge(dx, dy) {
+    const list = selected();
+    if (!list.length) return false;
+    // A run of arrow presses is undone at once.
+    if (Date.now() - lastNudge > NUDGE_PAUSE) remember();
+    lastNudge = Date.now();
+    for (const element of list) translate(element, bounds(element), dx, dy);
+    changed();
+    return true;
+  }
+
+  function copy(cut = false) {
+    const list = selected();
+    if (!list.length) return false;
+    writeClipboard({ kind: "elements", from: entries[position().index].src, path: location.pathname, items: structuredClone(list) });
+    if (cut) removeSelected();
+    return true;
+  }
+
+  /** Pastes copied elements: shifted when they come from this very slide, new ids if taken. */
+  function paste() {
+    const clip = readClipboard();
+    if (clip?.kind !== "elements" || !clip.items?.length) return false;
+    remember();
+    const here = clip.path === location.pathname && clip.from === entries[position().index].src;
+    const shift = here ? 24 : 0;
+    const added = clip.items.map((item) => {
+      const element = structuredClone(item);
+      element.id = byId(element.id) ? freshId(element.type) : element.id;
+      if (isLine(element)) for (const key of ["x1", "y1", "x2", "y2"]) element[key] = (element[key] ?? 0) + shift;
+      else if (element.x !== undefined) (element.x += shift), (element.y += shift);
+      elements().push(element);
+      return element.id;
+    });
+    // Copies arrive one after the other: they are pushed again in the clipboard, shifted.
+    if (here) writeClipboard({ ...clip, items: clip.items.map((item) => shifted(item, shift)) });
+    state.selection = added;
+    changed();
+    return true;
+  }
+
+  function duplicate() {
+    if (!selected().length) return false;
+    copy();
+    return paste();
+  }
+
+  /** Stacking order: "front", "forward", "backward" or "back". */
+  function arrange(where) {
+    const ids = new Set(state.selection);
+    if (!ids.size) return false;
+    remember();
+    const list = elements();
+    const moving = list.filter((e) => ids.has(e.id));
+    const rest = list.filter((e) => !ids.has(e.id));
+    let at;
+    if (where === "front") at = rest.length;
+    else if (where === "back") at = 0;
+    else {
+      const first = list.findIndex((e) => ids.has(e.id));
+      const last = list.findLastIndex((e) => ids.has(e.id));
+      // One step past the neighbour above (or below) the selection.
+      at = where === "forward" ? Math.min(rest.length, list.slice(0, last + 1).filter((e) => !ids.has(e.id)).length + 1) : Math.max(0, list.slice(0, first).filter((e) => !ids.has(e.id)).length - 1);
+    }
+    rest.splice(at, 0, ...moving);
+    scene().elements = rest;
+    changed();
+    return true;
+  }
+
+  function undo() {
+    const list = history.get(position().index);
+    if (!state.on || !list?.length) return false;
+    restore(list.pop());
+    changed();
+    return true;
+  }
+
+  return {
+    SHAPE_TOOLS,
+    /** True when the slide at `index` is a scene that can be edited. */
+    editable,
+    /** Shows or hides the layer for the current slide, after every navigation or rebuild. */
+    sync(active) {
+      const { index } = position();
+      const on = active && editable(index);
+      if (!on && state.on) state.selection = [];
+      state.on = on;
+      layer.classList.toggle("on", on);
+      if (on) {
+        const slide = current();
+        slide?.tl.seek(slide.tl.duration(), false);
+        ghost();
+        state.selection = state.selection.filter((id) => byId(id));
+      }
+      draw();
+    },
+    tool: () => state.tool,
+    setTool,
+    hasSelection: () => state.on && state.selection.length > 0,
+    canPaste: () => state.on && readClipboard()?.kind === "elements",
+    undo,
+    /** Element changes of the current slide that Ctrl+Z can undo. */
+    hasHistory: () => (history.get(position().index)?.length ?? 0) > 0,
+    /** Element keys. Returns true when the key is consumed. */
+    handleKey(event) {
+      if (!state.on) return false;
+      const ctrl = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      const has = state.selection.length > 0;
+      if (event.key === "Escape") {
+        if (state.tool !== "select") return setTool("select"), true;
+        if (has) return (state.selection = []), draw(), true;
+        return false;
+      }
+      if (ctrl && key === "a") return (state.selection = elements().filter((e) => e.id).map((e) => e.id)), draw(), true;
+      if (ctrl && key === "c") return copy();
+      if (ctrl && key === "x") return copy(true);
+      if (ctrl && key === "v") return paste();
+      if (ctrl && key === "d") return duplicate();
+      if (!has) return false;
+      if ((event.key === "Delete" || event.key === "Backspace") && !ctrl) return removeSelected();
+      if (ctrl && event.key === "ArrowUp") return arrange(event.shiftKey ? "front" : "forward");
+      if (ctrl && event.key === "ArrowDown") return arrange(event.shiftKey ? "back" : "backward");
+      const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (arrows[event.key] && !ctrl) {
+        const k = event.shiftKey ? 10 : 1;
+        return nudge(arrows[event.key][0] * k, arrows[event.key][1] * k);
+      }
+      return false;
+    },
+    /** Items of the right-click menu on the slide (labels of i18n keys `ed.*`). */
+    menuItems() {
+      const has = state.selection.length > 0;
+      return [
+        { label: "ed.cut", shortcut: "Ctrl+x", run: () => copy(true), disabled: !has },
+        { label: "ed.copy", shortcut: "Ctrl+c", run: () => copy(), disabled: !has },
+        { label: "ed.paste", shortcut: "Ctrl+v", run: paste, disabled: readClipboard()?.kind !== "elements" },
+        { label: "ed.duplicateEl", shortcut: "Ctrl+d", run: duplicate, disabled: !has },
+        { label: "ed.deleteEl", shortcut: "Delete", run: removeSelected, disabled: !has },
+        "-",
+        { label: "ed.front", shortcut: "Ctrl+Shift+ArrowUp", run: () => arrange("front"), disabled: !has },
+        { label: "ed.forward", shortcut: "Ctrl+ArrowUp", run: () => arrange("forward"), disabled: !has },
+        { label: "ed.backward", shortcut: "Ctrl+ArrowDown", run: () => arrange("backward"), disabled: !has },
+        { label: "ed.back", shortcut: "Ctrl+Shift+ArrowDown", run: () => arrange("back"), disabled: !has },
+        "-",
+        { label: "ed.selectAll", shortcut: "Ctrl+a", run: () => ((state.selection = elements().filter((e) => e.id).map((e) => e.id)), draw()) },
+      ];
+    },
+    /** Redraws the selection (the stage was resized). */
+    relayout: () => draw(),
+    /** Saves at once (leaving the page). */
+    flush() {
+      if (saveTimer) clearTimeout(saveTimer), save(position().index);
+    },
+  };
+}
+
+const toggle = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+
+function rectOf(a, b) {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+}
+
+const intersects = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/** End point at the nearest multiple of 45° from `a`. */
+function snapAngle(a, b) {
+  const angle = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4)) * (Math.PI / 4);
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  return { x: a.x + Math.cos(angle) * length, y: a.y + Math.sin(angle) * length };
+}
+
+/** Distance from a point to a segment element. */
+function distance(p, { x1 = 0, y1 = 0, x2 = 0, y2 = 0 }) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / (dx * dx + dy * dy))) : 0;
+  return Math.hypot(p.x - (x1 + t * dx), p.y - (y1 + t * dy));
+}
+
+function shifted(item, shift) {
+  const element = structuredClone(item);
+  if (LINES.has(element.type)) for (const key of ["x1", "y1", "x2", "y2"]) element[key] = (element[key] ?? 0) + shift;
+  else if (element.x !== undefined) (element.x += shift), (element.y += shift);
+  return element;
+}
+
+/** Clipboard of the editor, shared by the tabs (slides and elements). */
+export function readClipboard() {
+  try {
+    return JSON.parse(localStorage.getItem(CLIPBOARD_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function writeClipboard(value) {
+  try {
+    localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(value));
+  } catch {}
+}
