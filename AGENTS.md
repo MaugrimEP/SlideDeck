@@ -27,7 +27,8 @@ SlideDeck/
 │                         # manifest.js (lecture de slides.json), scene.js (slides décrites en JSON),
 │                         # editor.* (interface d'édition autour de la scène, touche i),
 │                         # editor-slides.js (ajouter, dupliquer, supprimer, déplacer des slides),
-│                         # editor-canvas.js (sélectionner, déplacer, redimensionner, dessiner des éléments)
+│                         # editor-canvas.js (sélectionner, déplacer, redimensionner, dessiner des éléments),
+│                         # editor-colors.js (palette : thème, couleurs fréquentes et récentes)
 ├── tools/                # serve.py (aperçu + accueil), slidedeck (lanceur, --install), tray.py (icône de la barre du haut), library.py (accueil), capture.py (storyboard), review.py (retours), gif.py (export GIF), bib.py (bibliographie), new.py, migrate.py (index.html → slides.json)
 ├── templates/presentation/
 ├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)
@@ -131,7 +132,9 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 - `step` (à partir de 1) donne l'étape d'apparition, `enter` l'effet (`rise`, `fade`, `pop`,
   `slide`, `draw`, `none`) et `exit` l'étape où l'élément disparaît.
 - Les couleurs sont des jetons du thème écrits sans `var()` (`"fill": "blue-fill"`,
-  `"stroke": "blue"`, `"color": "ink-soft"`), les polices `serif` ou `display`.
+  `"stroke": "blue"`, `"color": "ink-soft"`), les polices `serif` ou `display`. L'éditeur accepte aussi une
+  couleur libre `#rrggbb` (et `<span class="cc" style="color: #rrggbb">` dans un texte), choisie
+  par l'utilisateur. Un agent garde les jetons du thème.
 - Un texte accepte du HTML simple (`<b>`, `<i>`, `<u>`, `<span class="c-blue">` pour une couleur
   du thème, `<span class="fs" style="font-size: 56px">` pour une taille, `f-display` ou `f-serif`
   pour une police du thème, classes qu'une même balise peut réunir) et des formules `$…$`. Un texte avec

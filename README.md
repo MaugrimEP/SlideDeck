@@ -191,6 +191,11 @@ italic, underline, the colour, the size and the font apply to the selected words
 `<u>`, a `c-blue` class, a `fs` span with its size, a `f-display` class), and to the whole text
 when every word is selected or none is. A selected element takes them whole.
 
+Colours come from a palette, as in Google Slides, for the text and for the fills and lines of
+the side panel. It shows the colours of the theme, the custom colours used most in the
+presentation and the last ones chosen, and its **+** opens the system picker for any other
+colour, written `#rrggbb` in the scene.
+
 **Format options** (side panel, or a right click on an element) show the selected elements:
 position and size, fill, outline (colour, thickness, dashes, corner radius), opacity, and their
 animation (the step where they appear, the entrance effect, the step where they leave). The

@@ -759,7 +759,10 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   /** Colours the selected words with a theme class (the default ink removes the colour). */
   /** Takes a word style (color, size or font) off a span, which goes when it has no other. */
   function unstyle(span, prop) {
-    if (prop === "color") [...span.classList].filter((name) => name.startsWith("c-")).forEach((name) => span.classList.remove(name));
+    if (prop === "color") {
+      [...span.classList].filter((name) => name.startsWith("c-") || name === "cc").forEach((name) => span.classList.remove(name));
+      span.style.color = "";
+    }
     if (prop === "size") span.classList.remove("fs"), (span.style.fontSize = "");
     if (prop === "font") span.classList.remove("f-serif", "f-display");
     if (!span.classList.length && !span.getAttribute("style")?.trim()) span.replaceWith(...span.childNodes);
@@ -775,7 +778,9 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const words = range.extractContents();
     words.querySelectorAll("span").forEach((span) => unstyle(span, prop));
     const span = document.createElement("span");
-    if (prop === "color" && value) span.className = `c-${value}`;
+    // A colour of the theme is a class, any other colour a `cc` span with its value.
+    if (prop === "color" && value && !value.startsWith("#")) span.className = `c-${value}`;
+    if (prop === "color" && value?.startsWith("#")) (span.className = "cc"), (span.style.color = value);
     if (prop === "size") (span.className = "fs"), (span.style.fontSize = `${value}px`);
     if (prop === "font") span.className = `f-${value ?? "serif"}`;
     span.appendChild(words);
@@ -805,7 +810,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     // While writing, the style of the words where the caret is.
     const at = writing ? caretElement() : null;
     const own = (selector) => at?.closest(selector) && state.editing.target.contains(at.closest(selector)) ? at.closest(selector) : null;
-    const colour = own("[class*='c-']") && [...own("[class*='c-']").classList].find((name) => name.startsWith("c-"))?.slice(2);
+    const painted = own("[class*='c-'], .cc");
+    const colour = painted && (painted.classList.contains("cc") ? hex(painted.style.color) : [...painted.classList].find((name) => name.startsWith("c-"))?.slice(2));
     const font = own(".f-display, .f-serif");
     return {
       writing,
@@ -1793,6 +1799,13 @@ function rectOf(a, b) {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
 }
 
+/** `#rrggbb` of a CSS colour as the browser writes it (`rgb(…)`), or null. */
+export function hex(value) {
+  if (/^#[0-9a-f]{6}$/i.test(value ?? "")) return value.toLowerCase();
+  const parts = String(value ?? "").match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  return parts ? `#${parts.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}` : null;
+}
+
 const intersects = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /** End point at the nearest multiple of 45° from `a`. */
@@ -1847,8 +1860,11 @@ export function clean(html) {
     const inner = only.classList;
     // The inner style wins: a colour, size or font class of the outer one is replaced.
     for (const prefix of ["c-", "f-"]) if ([...inner].some((name) => name.startsWith(prefix))) [...span.classList].filter((name) => name.startsWith(prefix)).forEach((name) => span.classList.remove(name));
+    if (inner.contains("cc")) span.classList.remove("cc");
+    if ([...inner].some((name) => name.startsWith("c-"))) span.style.color = "";
     span.classList.add(...inner);
     if (only.style.fontSize) span.style.fontSize = only.style.fontSize;
+    if (only.style.color) span.style.color = only.style.color;
     span.replaceChildren(...only.childNodes);
   }
   const walk = (node) => {
@@ -1871,12 +1887,14 @@ export function clean(html) {
       // Words sized (`fs`) or set in a font of the theme (`f-display`) by the toolbar.
       const size = tag === "span" && child.classList.contains("fs") && Math.round(parseFloat(child.style.fontSize));
       const font = tag === "span" && [...child.classList].find((name) => name === "f-display" || name === "f-serif");
+      const custom = tag === "span" && !colour && child.classList.contains("cc") && hex(child.style.color);
       if (tag === "br") out += "<br>";
       else if (tag === "div" || tag === "p" || tag === "li") out += (out && !out.endsWith("<br>") ? "<br>" : "") + inner;
       else if (INLINE[tag]) out += inner ? `<${INLINE[tag]}>${inner}</${INLINE[tag]}>` : "";
-      else if (colour || size > 0 || font) {
-        const classes = [colour, size > 0 && "fs", font].filter(Boolean).join(" ");
-        out += inner ? `<span class="${classes}"${size > 0 ? ` style="font-size: ${size}px"` : ""}>${inner}</span>` : "";
+      else if (colour || custom || size > 0 || font) {
+        const classes = [colour, custom && "cc", size > 0 && "fs", font].filter(Boolean).join(" ");
+        const style = [custom && `color: ${custom}`, size > 0 && `font-size: ${size}px`].filter(Boolean).join("; ");
+        out += inner ? `<span class="${classes}"${style ? ` style="${style}"` : ""}>${inner}</span>` : "";
       }
       else out += inner;
     }

@@ -708,3 +708,23 @@ body.ed-on .stage { user-select: none; -webkit-user-select: none; }
   opacity: 0.35;
 }
 .ed-canvas > .ed-handle.crop { background: var(--u-text); border-color: var(--u-bg); }
+
+/* ---------- colour palette (toolbar and panel) ---------- */
+
+.ed-pop.ed-color-pop { display: block; width: 236px; padding: 10px 12px 12px; }
+.ed-color-pop[hidden] { display: none; }
+.ed-palette .ed-swatches { gap: 6px; }
+.ed-swatch-head { margin: 10px 0 6px; font-size: 11px; color: var(--u-muted); }
+.ed-swatch-head:first-child { margin-top: 0; }
+/* "Another colour": a + that opens the system picker. */
+.ed-swatch.ed-custom {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  font: 600 15px/1 system-ui, sans-serif;
+  color: var(--u-text-soft);
+  cursor: pointer;
+  background: var(--u-bg) !important;
+}
+.ed-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

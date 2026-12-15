@@ -11,6 +11,7 @@
  */
 import { addStrings, keyLabel, t } from "./i18n.js";
 import { SHAPE_TOOLS, TEXT_COLORS, createCanvas } from "./editor-canvas.js";
+import { isHex, palette, rememberColor, usedColors } from "./editor-colors.js";
 import { DEFAULT_LAYOUT, LAYOUTS, createSlideOps } from "./editor-slides.js";
 import { currentManifest } from "./manifest.js";
 import { freeze, miniStage } from "./mount.js";
@@ -198,6 +199,10 @@ addStrings({
     "ed.list": "Bulleted list",
     "ed.comments": "{n} comments, click to open them (e)",
     "ed.color": "Text colour",
+    "ed.colorTheme": "Theme",
+    "ed.colorUsed": "Used most",
+    "ed.colorRecent": "Recent",
+    "ed.colorCustom": "Another colour",
     "ed.color.ink": "Ink",
     "ed.color.ink-soft": "Grey",
     "ed.color.blue": "Blue",
@@ -368,6 +373,10 @@ addStrings({
     "ed.list": "Liste à puces",
     "ed.comments": "{n} commentaires, cliquer pour les ouvrir (e)",
     "ed.color": "Couleur du texte",
+    "ed.colorTheme": "Thème",
+    "ed.colorUsed": "Les plus utilisées",
+    "ed.colorRecent": "Récentes",
+    "ed.colorCustom": "Autre couleur",
     "ed.color.ink": "Encre",
     "ed.color.ink-soft": "Gris",
     "ed.color.blue": "Bleu",
@@ -488,9 +497,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
           <button class="ed-tool" data-format="list" title="${t("ed.list")} (Ctrl + Shift + 8)">${icon("list")}</button>
           <span class="ed-pop-anchor">
             <button class="ed-tool" data-pop="color" title="${t("ed.color")}"><span class="ed-color-a">A<i></i></span></button>
-            <div class="ed-pop" data-for="color" hidden>
-              ${TEXT_COLORS.map((token) => `<button class="ed-swatch" data-color="${token}" title="${t(`ed.color.${token}`)}" style="--swatch: var(--${token})"></button>`).join("")}
-            </div>
+            <div class="ed-pop ed-color-pop" data-for="color" hidden></div>
           </span>
           <span class="ed-pop-anchor">
             <button class="ed-tool" data-pop="align" title="${t("ed.align")}">${icon("alignLeft")}</button>
@@ -712,13 +719,14 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     }
     if (target.dataset.tool) return canvas.editable(state.index) ? canvas.setTool(target.dataset.tool) : showToast(t("ed.visualOnly"));
     if (target.dataset.pop === "table" && !canvas.editable(state.index)) return showToast(t("ed.visualOnly"));
+    if (target.dataset.pop === "color") renderColorPop();
     if (target.dataset.pop) return togglePop(target.dataset.pop);
     if (target.dataset.insert) {
       if (!canvas.editable(state.index)) return showToast(t("ed.visualOnly"));
       if (target.dataset.insert === "formula") return canvas.insertFormula(), setPanel(true, ".ed-formula");
       return root.querySelector(".ed-file").click();
     }
-    if (target.dataset.color) return togglePop(null), canvas.format("color", target.dataset.color === "ink" ? undefined : target.dataset.color);
+    if (target.dataset.color) return togglePop(null), rememberColor(target.dataset.color), canvas.format("color", target.dataset.color === "ink" ? undefined : target.dataset.color);
     if (target.dataset.align) return togglePop(null), canvas.format("align", target.dataset.align);
     if (target.dataset.valign) return togglePop(null), canvas.format("valign", target.dataset.valign === "top" ? undefined : target.dataset.valign);
     if (target.dataset.format) return formatButton(target.dataset.format);
@@ -845,6 +853,35 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     if (size >= 8) canvas.format("size", size);
   });
 
+  /** The custom colours used most in the presentation, its slides and their layers. */
+  function presentationColors() {
+    return usedColors(slides.map((slide) => slide.scene ?? slide.overlay));
+  }
+
+  /** Fills the text colour picker as it opens: the frequent and recent colours change. */
+  function renderColorPop() {
+    const value = canvas.textState()?.color ?? "ink";
+    root.querySelector(".ed-color-pop").innerHTML = palette({
+      tokens: TEXT_COLORS,
+      value,
+      attrs: (colour) => `data-color="${colour}"`,
+      custom: "text",
+      used: presentationColors(),
+      title: (token) => t(`ed.color.${token}`),
+    });
+  }
+
+  // A colour of the system picker, for the text or for a fill or a line of the panel.
+  root.addEventListener("change", (event) => {
+    const field = event.target.closest?.("[data-custom]");
+    if (!field) return;
+    rememberColor(field.value);
+    // The panel, which keeps the fields typed in, then shows the colour among the recent ones.
+    field.blur();
+    if (field.dataset.custom === "text") return togglePop(null), canvas.format("color", field.value);
+    canvas.update({ [field.dataset.custom]: field.value });
+  });
+
   function togglePop(name) {
     root.querySelectorAll(".ed-toolbar .ed-pop").forEach((pop) => (pop.hidden = pop.dataset.for !== name || !pop.hidden));
   }
@@ -884,7 +921,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     list.classList.toggle("on", style.type === "bullets");
     // Only a text box becomes a list (not a shape, a formula or the title).
     list.disabled = !style.listable;
-    formatBar.querySelector(".ed-color-a i").style.background = `var(--${style.color})`;
+    formatBar.querySelector(".ed-color-a i").style.background = isHex(style.color) ? style.color : `var(--${style.color})`;
     formatBar.querySelector('[data-pop="align"]').innerHTML = icon(`align${style.align[0].toUpperCase()}${style.align.slice(1)}`);
     formatBar.querySelectorAll("[data-align]").forEach((button) => button.classList.toggle("on", button.dataset.align === style.align));
     formatBar.querySelectorAll("[data-valign]").forEach((button) => {
@@ -1092,12 +1129,14 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       parts.push(section(t("ed.p.formula"), `<textarea class="ed-formula" data-prop="tex" rows="3" spellcheck="false">${escape(first.tex ?? "")}</textarea>
         <label class="ed-check"><input type="checkbox" data-flag="display" ${first.display !== false ? "checked" : ""} /> ${t("ed.p.display")}</label>`));
     }
-    if (has("rect", "ellipse")) parts.push(section(t("ed.p.fill"), swatches("fill", FILLS, first.fill)));
+    // Fills and lines take any colour: the theme, the colours used most, the recent ones.
+    const used = presentationColors();
+    const colors = (name, tokens, value) => palette({ tokens, value, attrs: (colour) => `data-set="${name}" data-value="${colour}"`, custom: name, used, title: (token) => (token === "none" ? t("ed.p.none") : token) });
+    if (has("rect", "ellipse")) parts.push(section(t("ed.p.fill"), colors("fill", FILLS, first.fill)));
     if (has("rect", "ellipse", "line", "arrow")) {
       const dash = `<select data-prop="dash">${["solid", "dashed", "dotted"].map((d) => `<option value="${d}" ${(first.dash ?? "solid") === d ? "selected" : ""}>${t(`ed.p.dash.${d}`)}</option>`).join("")}</select>`;
       const rows = [
-        line ? "" : swatches("stroke", STROKES, first.stroke ?? (line ? "ink" : "none")),
-        line ? swatches("stroke", STROKES.slice(1), first.stroke ?? "ink") : "",
+        line ? colors("stroke", STROKES.slice(1), first.stroke ?? "ink") : colors("stroke", STROKES, first.stroke ?? "none"),
         `<div class="ed-row"><label><span>${t("ed.p.width")}</span>${number("strokeWidth", first.strokeWidth ?? 3, 'min="0" max="40" step="0.5"')}</label><label><span>${t("ed.p.dash")}</span>${dash}</label></div>`,
         only("rect") ? `<div class="ed-row"><label><span>${t("ed.p.radius")}</span>${number("radius", first.radius ?? 0, 'min="0" max="400"')}</label></div>` : "",
       ];
@@ -1177,6 +1216,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   panelNode.addEventListener("click", (event) => {
     const swatch = event.target.closest("[data-set]");
     if (!swatch) return;
+    rememberColor(swatch.dataset.value);
     canvas.update({ [swatch.dataset.set]: swatch.dataset.value });
   });
 
