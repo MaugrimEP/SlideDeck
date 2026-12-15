@@ -33,12 +33,18 @@ const DEFAULT_SIZE = { w: 360, h: 220 };
 
 export const SHAPE_TOOLS = ["text", "rect", "ellipse", "line", "arrow"];
 /** Elements that hold text: double-click (or Enter) writes in them. */
-const TEXT_TYPES = new Set(["text", "bullets", "rect", "ellipse"]);
+const TEXT_TYPES = new Set(["text", "bullets", "rect", "ellipse", "table"]);
 /** A text box (not a title) or a list: the list button turns one into the other. */
 const listable = (element) => (element.type === "text" && element.role !== "title") || element.type === "bullets";
 /** Text whose height follows its content. */
 const FLOWING = new Set(["text", "bullets"]);
 const NEW_TEXT = { size: 40, w: 640 };
+/** Smallest column and row of a table, and the look of a new one. */
+const MIN_COL = 48;
+const MIN_ROW = 36;
+const NEW_TABLE = { col: 260, row: 76, width: 1500, size: 30 };
+/** Width of the band along the frame of a selected table that moves it, in screen pixels. */
+const TABLE_EDGE = 9;
 /** Inline formatting kept from what is typed or pasted, and colours as theme classes. */
 const INLINE = { b: "b", strong: "b", i: "i", em: "i", u: "u", sub: "sub", sup: "sup" };
 export const TEXT_COLORS = ["ink", "ink-soft", "blue", "green", "red"];
@@ -56,7 +62,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   const layer = document.createElement("div");
   layer.className = "ed-canvas";
   stage.appendChild(layer);
-  const state = { on: false, tool: "select", selection: [], drag: null, hover: null, editing: null };
+  // `cells`: the cells chosen in the selected table, `{ id, r0, c0, r1, c1 }` (anchor and end).
+  const state = { on: false, tool: "select", selection: [], drag: null, hover: null, editing: null, cells: null };
   const history = new Map();
   let lastNudge = 0;
   let saveTimer = null;
@@ -229,6 +236,11 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       const element = hit(p);
       if (element && !state.selection.includes(element.id)) state.selection = [element.id];
       if (!element) state.selection = [];
+      // A right click in a table picks the cell under it, unless it is in the chosen ones.
+      if (element?.type === "table") {
+        const at = cellAt(element, p);
+        if (!inRange(at)) state.cells = { id: element.id, r0: at.r, c0: at.c, r1: at.r, c1: at.c };
+      }
       draw();
       return;
     }
@@ -238,6 +250,13 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       state.drag = { kind: "create", start: p, end: p, shift: event.shiftKey };
       return draw();
     }
+    const grip = event.target.dataset.grip;
+    if (grip) {
+      const [element] = selected();
+      const [axis, i] = grip.split(":");
+      state.drag = { kind: "grip", axis, i: Number(i), id: element.id, before: structuredClone(element), grid: tableGrid(element), start: p, snapshot: record() };
+      return;
+    }
     const handle = event.target.dataset.handle;
     if (handle) {
       const [element] = selected();
@@ -245,6 +264,15 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       return;
     }
     const element = hit(p);
+    // In a table already selected, a click picks a cell (Shift extends), and a drag a range.
+    // Its frame still moves it.
+    if (element?.type === "table" && state.selection.length === 1 && state.selection[0] === element.id && !onFrame(element, p)) {
+      const at = cellAt(element, p);
+      if (event.shiftKey && state.cells?.id === element.id) Object.assign(state.cells, { r1: at.r, c1: at.c });
+      else state.cells = { id: element.id, r0: at.r, c0: at.c, r1: at.r, c1: at.c };
+      state.drag = { kind: "cells", id: element.id };
+      return draw();
+    }
     if (element) {
       if (event.shiftKey) state.selection = toggle(state.selection, element.id);
       else if (!state.selection.includes(element.id)) state.selection = [element.id];
@@ -266,9 +294,18 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     if (!drag) {
       const element = state.tool === "select" ? hit(p) : null;
       if (element?.id !== state.hover) (state.hover = element?.id ?? null), draw();
-      layer.style.cursor = state.tool !== "select" ? "crosshair" : element ? "move" : "default";
+      const inTable = element?.type === "table" && state.selection.length === 1 && state.selection[0] === element.id && !onFrame(element, p);
+      layer.style.cursor = state.tool !== "select" ? "crosshair" : inTable ? "cell" : element ? "move" : "default";
       return;
     }
+    if (drag.kind === "cells") {
+      const element = byId(drag.id);
+      if (!element) return;
+      const at = cellAt(element, p);
+      if (at.r !== state.cells.r1 || at.c !== state.cells.c1) Object.assign(state.cells, { r1: at.r, c1: at.c }), draw();
+      return;
+    }
+    if (drag.kind === "grip") return gripTo(p);
     if (drag.kind === "move") moveTo(p, event.shiftKey);
     else if (drag.kind === "resize") resizeTo(p, event.shiftKey);
     else if (drag.kind === "marquee") {
@@ -288,7 +325,11 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     if (!state.on || state.tool !== "select") return;
     const element = hit(point(event));
     if (element?.type === "tex") onFormula();
-    else if (element) startEdit(element, { at: { x: event.clientX, y: event.clientY } });
+    else if (element?.type === "table") {
+      const at = cellAt(element, point(event));
+      state.selection = [element.id];
+      startEdit(element, { cell: [at.r, at.c], at: { x: event.clientX, y: event.clientY } });
+    } else if (element) startEdit(element, { at: { x: event.clientX, y: event.clientY } });
   });
   layer.addEventListener("pointerup", () => finish());
   layer.addEventListener("pointercancel", () => finish(true));
@@ -313,7 +354,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       remember(drag.snapshot);
       for (const [element, box] of drag.boxes) translate(element, box, drag.dx, drag.dy);
       changed();
-    } else if (drag.kind === "resize") {
+    } else if (drag.kind === "resize" || drag.kind === "grip") {
       if (cancel || JSON.stringify(byId(drag.id)) === JSON.stringify(drag.before)) return draw();
       remember(drag.snapshot);
       changed();
@@ -380,7 +421,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     }
     element.x = Math.round(box.x + dx);
     element.y = Math.round(box.y + dy);
-    if (element.w === undefined) element.w = Math.round(box.w);
+    if (element.w === undefined && element.type !== "table") element.w = Math.round(box.w);
   }
 
   // ---------- resizing ----------
@@ -438,6 +479,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
         if (value !== raw && Math.abs(value - raw) <= tolerance) lines.push({ [edge]: value });
       }
       Object.assign(element, { x: Math.round(left), y: Math.round(top), w: Math.round(right - left), h: Math.round(bottom - top) });
+      if (element.type === "table") fitTable(element, drag.before, b);
       // A list, or a text without a height pulled by its sides, keeps following its content.
       if (element.type === "bullets" || (FLOWING.has(element.type) && drag.before.h === undefined && !/[ns]/.test(h))) delete element.h;
     }
@@ -502,8 +544,9 @@ export function createCanvas({ stage, slides, entries, current, position, refres
    * Makes the text of an element editable in place: its source is shown (formulas as `$…$`),
    * the pointer layer lets the clicks through, and a click elsewhere or Esc ends it.
    */
-  function startEdit(element, { at = null, before = record() } = {}) {
+  function startEdit(element, { at = null, before = record(), cell = null } = {}) {
     if (!TEXT_TYPES.has(element.type)) return false;
+    if (element.type === "table") return startCell(element, cell ?? (state.cells?.id === element.id ? [state.cells.r0, state.cells.c0] : [0, 0]), { at, before });
     // A shape gets an empty label to write in.
     if (element.html === undefined && !FLOWING.has(element.type)) {
       element.html = "";
@@ -543,7 +586,12 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     // The page moved to another slide meanwhile (presenter window): the text is dropped.
     if (editing.index !== position().index) return;
     const element = byId(editing.id);
-    if (element) {
+    if (element?.type === "table" && editing.cell) {
+      const [r, c] = editing.cell;
+      element.cells ??= [];
+      element.cells[r] ??= [];
+      element.cells[r][c] = clean(target.innerHTML);
+    } else if (element) {
       if (element.type === "bullets") element.items = [...target.querySelectorAll(":scope > li")].map((li) => clean(li.innerHTML)).filter(Boolean);
       else element.html = clean(target.innerHTML);
       const empty = element.type === "bullets" ? !element.items.length : !element.html;
@@ -573,6 +621,12 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       event.stopPropagation();
       endEdit();
       draw();
+    }
+    // In a table, Tab goes to the next cell (a new row after the last one), Shift+Tab back.
+    if (event.key === "Tab" && state.editing?.cell && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      return nextCell(event.shiftKey ? -1 : 1);
     }
     // Tab indents by four spaces instead of moving the focus out of the text.
     if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -622,8 +676,9 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     if (editing) {
       // The element keeps its editable text: only its style changes.
       const [element] = list;
-      const holder = FLOWING.has(element.type) ? editing.node : editing.target.parentElement;
-      textStyle(holder, FLOWING.has(element.type) ? element : { align: "center", ...element });
+      const whole = FLOWING.has(element.type) || element.type === "table";
+      const holder = whole ? editing.node : editing.target.parentElement;
+      textStyle(holder, whole ? element : { align: "center", ...element });
       draw();
     } else changed();
     onTool(state.tool);
@@ -688,8 +743,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       italic: writing ? command("italic") : Boolean(element.italic),
       underline: writing ? command("underline") : Boolean(element.underline),
       color: element.color ?? "ink",
-      align: element.align ?? (FLOWING.has(element.type) ? "left" : "center"),
-      valign: element.valign ?? "top",
+      align: element.align ?? (FLOWING.has(element.type) || element.type === "table" ? "left" : "center"),
+      valign: element.valign ?? (element.type === "table" ? "middle" : "top"),
     };
   }
 
@@ -708,10 +763,13 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     if (!merge || key !== lastPatch.key || Date.now() - lastPatch.at > NUDGE_PAUSE * 2) remember();
     lastPatch = { key, at: Date.now() };
     for (const element of list) {
+      const box = element.type === "table" ? bounds(element) : null;
+      const before = box && structuredClone(element);
       for (const [name, value] of Object.entries(patch)) {
         if (value === undefined || value === "" || value === null || Number.isNaN(value)) delete element[name];
         else element[name] = value;
       }
+      if (box) fitTable(element, before, box);
     }
     changed();
   }
@@ -759,6 +817,307 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     return insert({ id: freshId("image"), type: "image", src: answer.src, x: Math.round((NS_STAGE.w - w) / 2), y: Math.round((NS_STAGE.h - h) / 2), w, h });
   }
 
+  // ---------- tables ----------
+
+  /**
+   * Borders of the columns and rows of a table in stage pixels, measured on the slide (a row
+   * grows with its text): `xs` has one more value than the columns, `ys` than the rows.
+   */
+  function tableGrid(element) {
+    const node = nodeOf(element.id);
+    const cols = element.cols ?? [];
+    const rows = element.rows ?? [];
+    if (!node) {
+      const xs = [element.x ?? 0];
+      for (const w of cols) xs.push(xs.at(-1) + w);
+      const ys = [element.y ?? 0];
+      for (const h of rows) ys.push(ys.at(-1) + h);
+      return { xs, ys };
+    }
+    const cells = node.querySelectorAll(":scope > .el-cell");
+    const left = node.offsetLeft;
+    const top = node.offsetTop;
+    const xs = cols.map((_, c) => left + cells[c].offsetLeft);
+    xs.push(left + node.offsetWidth);
+    const ys = rows.map((_, r) => top + cells[r * cols.length].offsetTop);
+    ys.push(top + node.offsetHeight);
+    return { xs, ys };
+  }
+
+  /** Cell under a stage point, the nearest one when the point is outside. */
+  function cellAt(element, p) {
+    const { xs, ys } = tableGrid(element);
+    const index = (edges, v) => {
+      for (let i = 1; i < edges.length - 1; i++) if (v < edges[i]) return i - 1;
+      return edges.length - 2;
+    };
+    return { r: index(ys, p.y), c: index(xs, p.x) };
+  }
+
+  /** The chosen cells as row and column ranges. */
+  function range() {
+    const c = state.cells;
+    return c && { r0: Math.min(c.r0, c.r1), r1: Math.max(c.r0, c.r1), c0: Math.min(c.c0, c.c1), c1: Math.max(c.c0, c.c1) };
+  }
+
+  const inRange = (at) => {
+    const r = range();
+    return Boolean(r) && at.r >= r.r0 && at.r <= r.r1 && at.c >= r.c0 && at.c <= r.c1;
+  };
+
+  /** True on the band along the frame of a table, which moves it. */
+  function onFrame(element, p) {
+    const b = bounds(element);
+    const band = TABLE_EDGE / scale();
+    return p.x - b.x < band || b.x + b.w - p.x < band || p.y - b.y < band || b.y + b.h - p.y < band;
+  }
+
+  /**
+   * The table was resized to `w`×`h` (or given them in the side panel): its columns and rows
+   * take the new size in proportion, and the table keeps no size of its own.
+   */
+  function fitTable(element, before, box) {
+    if (element.w !== undefined && box.w) {
+      const k = element.w / box.w;
+      element.cols = (before.cols ?? []).map((w) => Math.max(MIN_COL, Math.round(w * k)));
+    }
+    if (element.h !== undefined && box.h) {
+      const k = element.h / box.h;
+      element.rows = (before.rows ?? []).map((h) => Math.max(MIN_ROW, Math.round(h * k)));
+    }
+    delete element.w;
+    delete element.h;
+  }
+
+  /**
+   * Dragging a border: between two columns it shares their width, the last one changes the
+   * width of the table. A row border changes the height of the row above it.
+   */
+  function gripTo(p) {
+    const drag = state.drag;
+    const element = byId(drag.id);
+    const { before, grid, i } = drag;
+    if (drag.axis === "col") {
+      const cols = [...before.cols];
+      let d = Math.round(p.x - drag.start.x);
+      if (i < cols.length - 1) {
+        d = Math.max(MIN_COL - cols[i], Math.min(cols[i + 1] - MIN_COL, d));
+        cols[i] += d;
+        cols[i + 1] -= d;
+      } else cols[i] = Math.max(MIN_COL, cols[i] + d);
+      element.cols = cols;
+    } else {
+      const rows = [...before.rows];
+      // From the height the row shows, which its text may have made larger than its own.
+      const shown = grid.ys[i + 1] - grid.ys[i];
+      rows[i] = Math.max(MIN_ROW, Math.round(shown + p.y - drag.start.y));
+      element.rows = rows;
+    }
+    redrawElement(element);
+    draw();
+  }
+
+  /** Chosen cells and the borders that resize the columns and rows of the selected table. */
+  function drawTable(element, add) {
+    const { xs, ys } = tableGrid(element);
+    const r = range();
+    if (r) add("ed-cells", { x: xs[r.c0], y: ys[r.r0], w: xs[r.c1 + 1] - xs[r.c0], h: ys[r.r1 + 1] - ys[r.r0] });
+    const grip = (kind, i, box) => (add(`ed-grip ${kind}`, box).dataset.grip = `${kind}:${i}`);
+    xs.slice(1).forEach((x, i) => grip("col", i, { x, y: ys[0], w: 0, h: ys.at(-1) - ys[0] }));
+    ys.slice(1).forEach((y, i) => grip("row", i, { x: xs[0], y, w: xs.at(-1) - xs[0], h: 0 }));
+  }
+
+  /** Writes in a cell of a table, `cell` being `[row, column]`. */
+  function startCell(element, [r, c], { at, before }) {
+    const node = nodeOf(element.id);
+    const cellNode = node?.querySelector(`:scope > .el-cell[data-r="${r}"][data-c="${c}"]`);
+    const target = cellNode?.querySelector(".el-cell-text");
+    if (!target) return false;
+    target.innerHTML = element.cells?.[r]?.[c] ?? "";
+    node.classList.remove("ed-ghost");
+    target.contentEditable = "true";
+    state.editing = { id: element.id, index: position().index, node, target, before, cell: [r, c] };
+    state.selection = [element.id];
+    state.cells = { id: element.id, r0: r, c0: c, r1: r, c1: c };
+    layer.classList.add("typing");
+    target.addEventListener("keydown", typingKey);
+    target.addEventListener("paste", plainPaste);
+    target.addEventListener("input", typed);
+    target.focus();
+    caret(target, at);
+    onTool(state.tool);
+    draw();
+    return true;
+  }
+
+  /** Tab while writing in a cell: the next one (a new row after the last), or the previous one. */
+  function nextCell(direction) {
+    const { id, cell } = state.editing;
+    const element = byId(id);
+    const width = element.cols.length;
+    let k = cell[0] * width + cell[1] + direction;
+    if (k < 0) k = 0;
+    const grow = k >= element.rows.length * width;
+    endEdit();
+    if (grow) {
+      remember();
+      addRow(element, element.rows.length);
+      changed();
+    }
+    startCell(byId(id), [Math.floor(k / width), k % width], { at: null, before: record() });
+  }
+
+  /** A new table of `rows`×`cols` in the middle of the stage, its first row as a header. */
+  function insertTable(rows, cols) {
+    const col = Math.round(Math.min(NEW_TABLE.col, NEW_TABLE.width / cols));
+    const width = col * cols;
+    const height = NEW_TABLE.row * rows;
+    return insert({
+      id: freshId("table"),
+      type: "table",
+      x: Math.round((NS_STAGE.w - width) / 2),
+      y: Math.round(Math.max(MARGIN * 2, (NS_STAGE.h - height) / 2)),
+      cols: Array(cols).fill(col),
+      rows: Array(rows).fill(NEW_TABLE.row),
+      cells: Array.from({ length: rows }, () => Array(cols).fill("")),
+      size: NEW_TABLE.size,
+    });
+  }
+
+  /** The selected table and its chosen cells (all of it when none are chosen). */
+  function tableTarget() {
+    const [element] = selected();
+    if (state.selection.length !== 1 || element?.type !== "table") return null;
+    const r = range() ?? { r0: 0, r1: element.rows.length - 1, c0: 0, c1: element.cols.length - 1 };
+    return { element, ...r };
+  }
+
+  const cellsOf = (element) => (element.cells ??= element.rows.map(() => element.cols.map(() => "")));
+
+  function addRow(element, at) {
+    const cells = cellsOf(element);
+    element.rows.splice(at, 0, element.rows[Math.max(0, Math.min(at, element.rows.length - 1))] ?? NEW_TABLE.row);
+    cells.splice(at, 0, element.cols.map(() => ""));
+  }
+
+  /**
+   * A new column next to the chosen ones, as wide as its neighbour. The table keeps its width
+   * when that would make it cross the margin of the slide.
+   */
+  function addColumn(element, at) {
+    const cells = cellsOf(element);
+    const total = element.cols.reduce((a, b) => a + b, 0);
+    element.cols.splice(at, 0, element.cols[Math.max(0, Math.min(at, element.cols.length - 1))]);
+    for (const row of cells) row.splice(at, 0, "");
+    const room = NS_STAGE.w - MARGIN - (element.x ?? 0);
+    const grown = element.cols.reduce((a, b) => a + b, 0);
+    if (grown > room) {
+      const k = Math.max(total, room) / grown;
+      element.cols = element.cols.map((w) => Math.max(MIN_COL, Math.round(w * k)));
+    }
+  }
+
+  /** Table operations of the right-click menu: `what` is one of TABLE_OPS. */
+  function tableOp(what) {
+    const target = tableTarget();
+    if (!target) return false;
+    const { element, r0, r1, c0, c1 } = target;
+    remember();
+    const cells = cellsOf(element);
+    if (what === "rowAbove" || what === "rowBelow") {
+      const at = what === "rowAbove" ? r0 : r1 + 1;
+      addRow(element, at);
+      state.cells = { id: element.id, r0: at, c0, r1: at, c1 };
+    } else if (what === "colLeft" || what === "colRight") {
+      const at = what === "colLeft" ? c0 : c1 + 1;
+      addColumn(element, at);
+      state.cells = { id: element.id, r0, c0: at, r1, c1: at };
+    } else if (what === "deleteRows") {
+      if (r1 - r0 + 1 >= element.rows.length) return removeSelected();
+      element.rows.splice(r0, r1 - r0 + 1);
+      cells.splice(r0, r1 - r0 + 1);
+      state.cells = { id: element.id, r0: Math.min(r0, element.rows.length - 1), c0, r1: Math.min(r0, element.rows.length - 1), c1 };
+    } else if (what === "deleteCols") {
+      if (c1 - c0 + 1 >= element.cols.length) return removeSelected();
+      element.cols.splice(c0, c1 - c0 + 1);
+      for (const row of cells) row.splice(c0, c1 - c0 + 1);
+      state.cells = { id: element.id, r0, c0: Math.min(c0, element.cols.length - 1), r1, c1: Math.min(c0, element.cols.length - 1) };
+    } else if (what === "evenCols") {
+      const part = element.cols.slice(c0, c1 + 1);
+      const each = Math.round(part.reduce((a, b) => a + b, 0) / part.length);
+      element.cols.splice(c0, part.length, ...part.map(() => each));
+    } else if (what === "evenRows") {
+      // From the heights the rows show, so that the table keeps its height.
+      const { ys } = tableGrid(element);
+      const each = Math.round((ys[r1 + 1] - ys[r0]) / (r1 - r0 + 1));
+      for (let r = r0; r <= r1; r++) element.rows[r] = each;
+    } else if (what === "clear") {
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (cells[r]) cells[r][c] = "";
+    }
+    changed();
+    return true;
+  }
+
+  /** Keys on the chosen cells: arrows move (Shift extends), Enter or a letter writes. */
+  function cellKey(event) {
+    const element = byId(state.cells.id);
+    const ctrl = event.ctrlKey || event.metaKey;
+    const arrows = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+    if (arrows[event.key] && !ctrl) {
+      const [dr, dc] = arrows[event.key];
+      const c = state.cells;
+      const r = Math.max(0, Math.min(element.rows.length - 1, (event.shiftKey ? c.r1 : c.r0) + dr));
+      const k = Math.max(0, Math.min(element.cols.length - 1, (event.shiftKey ? c.c1 : c.c0) + dc));
+      state.cells = event.shiftKey ? { ...c, r1: r, c1: k } : { id: c.id, r0: r, c0: k, r1: r, c1: k };
+      draw();
+      return true;
+    }
+    if (event.key === "Escape") return (state.cells = null), draw(), true;
+    if ((event.key === "Delete" || event.key === "Backspace") && !ctrl) return tableOp("clear");
+    if (event.key === "Enter") return startCell(element, [state.cells.r0, state.cells.c0], { at: null, before: record() });
+    if (event.key === "Tab") {
+      const c = state.cells;
+      const width = element.cols.length;
+      const k = Math.max(0, Math.min(element.rows.length * width - 1, c.r0 * width + c.c0 + (event.shiftKey ? -1 : 1)));
+      state.cells = { id: c.id, r0: Math.floor(k / width), c0: k % width, r1: Math.floor(k / width), c1: k % width };
+      draw();
+      return true;
+    }
+    // A letter typed on a cell replaces its text, as in a spreadsheet.
+    if (event.key.length === 1 && !ctrl && !event.altKey) {
+      const before = record();
+      const [r, c] = [state.cells.r0, state.cells.c0];
+      cellsOf(element)[r][c] = "";
+      redrawElement(element);
+      startCell(element, [r, c], { at: null, before });
+      document.execCommand("insertText", false, event.key);
+      return true;
+    }
+    return false;
+  }
+
+  /** Right-click items of a table (labels of i18n keys `ed.table.*`). */
+  function tableItems() {
+    const target = tableTarget();
+    if (!target) return [];
+    const { r0, r1, c0, c1 } = target;
+    const rows = r1 - r0 + 1;
+    const cols = c1 - c0 + 1;
+    return [
+      { label: "ed.table.rowAbove", run: () => tableOp("rowAbove") },
+      { label: "ed.table.rowBelow", run: () => tableOp("rowBelow") },
+      { label: "ed.table.colLeft", run: () => tableOp("colLeft") },
+      { label: "ed.table.colRight", run: () => tableOp("colRight") },
+      "-",
+      { label: rows > 1 ? "ed.table.deleteRows" : "ed.table.deleteRow", run: () => tableOp("deleteRows") },
+      { label: cols > 1 ? "ed.table.deleteCols" : "ed.table.deleteCol", run: () => tableOp("deleteCols") },
+      "-",
+      { label: "ed.table.evenCols", run: () => tableOp("evenCols"), disabled: cols < 2 },
+      { label: "ed.table.evenRows", run: () => tableOp("evenRows"), disabled: rows < 2 },
+      "-",
+    ];
+  }
+
   // ---------- drawing the layer ----------
 
   function guides(lines) {
@@ -777,6 +1136,14 @@ export function createCanvas({ stage, slides, entries, current, position, refres
 
   /** Selection boxes, handles, hover outline, marquee and the shape being drawn. */
   function draw(offset = { dx: 0, dy: 0 }) {
+    // The chosen cells belong to the table selected alone, and stay inside it.
+    if (state.cells && !(state.selection.length === 1 && state.selection[0] === state.cells.id && byId(state.cells.id))) state.cells = null;
+    if (state.cells) {
+      const element = byId(state.cells.id);
+      const last = { r: (element.rows?.length ?? 1) - 1, c: (element.cols?.length ?? 1) - 1 };
+      for (const k of ["r0", "r1"]) state.cells[k] = Math.max(0, Math.min(state.cells[k], last.r));
+      for (const k of ["c0", "c1"]) state.cells[k] = Math.max(0, Math.min(state.cells[k], last.c));
+    }
     const key = state.on ? state.selection.join() : "";
     if (key !== shown && !state.drag) {
       shown = key;
@@ -810,6 +1177,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
         add("ed-line-box", bounds(element));
       } else {
         const b = bounds(element);
+        if (element.type === "table" && !state.editing) drawTable(element, add);
         for (const handle of HANDLES) {
           const x = b.x + (handle.includes("w") ? 0 : handle.includes("e") ? b.w : b.w / 2);
           const y = b.y + (handle.includes("n") ? 0 : handle.includes("s") ? b.h : b.h / 2);
@@ -986,6 +1354,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     update,
     insertFormula,
     insertImage,
+    insertTable,
     /** The slides were read again: the selection belonged to the previous slide. */
     rebuild() {
       clearTimeout(saveTimer);
@@ -999,6 +1368,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       const ctrl = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       const has = state.selection.length > 0;
+      if (state.cells && !ctrl && cellKey(event)) return true;
       if (event.key === "Escape") {
         if (state.tool !== "select") return setTool("select"), true;
         if (has) return (state.selection = []), draw(), true;
@@ -1012,6 +1382,10 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (!has) return false;
       // Enter writes in the selected text, Ctrl+B / I / U format the whole of it.
       if (event.key === "Enter" && state.selection.length === 1) return startEdit(byId(state.selection[0]));
+      // A table selected alone: Tab picks its first cell.
+      if (tableTarget() && event.key === "Tab" && !ctrl && !event.shiftKey && !state.cells) {
+        return (state.cells = { id: state.selection[0], r0: 0, c0: 0, r1: 0, c1: 0 }), draw(), true;
+      }
       if (isListKey(event)) return toggleList(), true;
       const style = { b: "bold", i: "italic", u: "underline" }[key];
       if (ctrl && style && textState()) return format(style, !textState()[style] || undefined), true;
@@ -1029,6 +1403,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     menuItems() {
       const has = state.selection.length > 0;
       return [
+        ...tableItems(),
         { label: "ed.cut", shortcut: "Ctrl+x", run: () => copy(true), disabled: !has },
         { label: "ed.copy", shortcut: "Ctrl+c", run: () => copy(), disabled: !has },
         { label: "ed.paste", shortcut: "Ctrl+v", run: paste, disabled: readClipboard()?.kind !== "elements" },

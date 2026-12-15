@@ -1,7 +1,7 @@
 /**
  * Slides described as data (`pages/*.json`), for the visual editor and for agents alike.
  *
- * A scene is a list of elements (text, shapes, lines, formulas, images) in 1920×1080 stage
+ * A scene is a list of elements (text, shapes, lines, formulas, images, tables) in 1920×1080 stage
  * pixels. Each element appears at a step (`step`, from 1) with an entrance effect (`enter`)
  * and may leave at a later one (`exit`). The renderer builds the DOM in its final state and
  * returns a GSAP timeline whose steps are marked with `pause()`, exactly like a slide written
@@ -13,7 +13,9 @@
  *       { "id": "r1", "type": "rect", "x": 200, "y": 300, "w": 500, "h": 280,
  *         "fill": "blue-fill", "stroke": "blue", "radius": 16, "step": 2, "enter": "pop" },
  *       { "id": "a1", "type": "arrow", "x1": 700, "y1": 440, "x2": 1000, "y2": 440, "step": 2 },
- *       { "id": "f1", "type": "tex", "x": 1040, "y": 400, "tex": "h_v^{(k+1)}", "size": 56, "step": 3 }
+ *       { "id": "f1", "type": "tex", "x": 1040, "y": 400, "tex": "h_v^{(k+1)}", "size": 56, "step": 3 },
+ *       { "id": "table1", "type": "table", "x": 200, "y": 640, "cols": [300, 300], "rows": [72, 72],
+ *         "cells": [["Model", "Accuracy"], ["GIN", "$0.91$"]], "accent": "green" }
  *     ]
  *   }
  *
@@ -41,7 +43,7 @@ const ENTER = {
   slide: { opacity: 0, x: -40, duration: 0.8 },
   none: { opacity: 0, duration: 0.15, ease: "none" },
 };
-const DEFAULT_ENTER = { text: "rise", bullets: "rise", tex: "rise", image: "fade", rect: "fade", ellipse: "fade", line: "draw", arrow: "draw" };
+const DEFAULT_ENTER = { text: "rise", bullets: "rise", tex: "rise", image: "fade", table: "rise", rect: "fade", ellipse: "fade", line: "draw", arrow: "draw" };
 
 /** CSS value of a colour: theme token, `var(--…)` or any CSS colour. */
 export function color(value) {
@@ -265,6 +267,42 @@ function bullets(root, element) {
   return node;
 }
 
+/**
+ * Table: `cols` and `rows` give the widths and the (least) heights of its columns and rows in
+ * px, `cells[r][c]` the text of each cell. The first row is a header in the `accent` colour of
+ * the theme unless `header` is false. A cell grows with its content.
+ */
+function table(root, element) {
+  const node = box(root, { x: element.x, y: element.y });
+  const cols = element.cols ?? [];
+  const rows = element.rows ?? [];
+  node.classList.add("scene-table");
+  if (element.header !== false) node.classList.add("has-head");
+  Object.assign(node.style, {
+    display: "grid",
+    gridTemplateColumns: cols.map(px).join(" "),
+    gridTemplateRows: rows.map((h) => `minmax(${h}px, auto)`).join(" "),
+  });
+  node.style.setProperty("--accent", color(element.accent ?? "blue"));
+  node.style.setProperty("--cell-v", { top: "flex-start", bottom: "flex-end" }[element.valign] ?? "center");
+  textStyle(node, element);
+  rows.forEach((_, r) => {
+    cols.forEach((_, c) => {
+      const cell = document.createElement("div");
+      cell.className = `el-cell${r % 2 ? " odd" : ""}`;
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      const text = document.createElement("div");
+      text.className = "el-cell-text";
+      text.innerHTML = richText(element.cells?.[r]?.[c] ?? "");
+      cell.appendChild(text);
+      node.appendChild(cell);
+    });
+  });
+  root.appendChild(node);
+  return node;
+}
+
 function formula(root, element) {
   const node = box(root, element);
   textStyle(node, element);
@@ -356,4 +394,4 @@ function segment(root, element) {
   return node;
 }
 
-const RENDER = { text, bullets, tex: formula, image, rect: shape, ellipse: shape, line: segment, arrow: segment };
+const RENDER = { text, bullets, tex: formula, image, rect: shape, ellipse: shape, line: segment, arrow: segment, table };

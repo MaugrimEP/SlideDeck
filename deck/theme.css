@@ -270,3 +270,45 @@ body {
   /* Sheet with a folded corner and three text lines, drawn as a mask so that it takes the theme colour. */
   --paper-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M2 1h11l5 5v17H2z M13 1v5h5'/%3E%3Cpath stroke='black' stroke-width='2' d='M5.5 11h9M5.5 15h9M5.5 19h6'/%3E%3C/svg%3E");
 }
+
+/* ---------- tables of the scenes (deck/scene.js), in the colours of the theme ---------- */
+
+/* Rounded frame in the accent colour, a header row filled with it and lightly banded rows. */
+.scene-table {
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 30px;
+  line-height: 1.25;
+}
+.scene-table::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.scene-table .el-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: var(--cell-v, center);
+  min-width: 0;
+  padding: 12px 22px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
+  overflow-wrap: anywhere;
+}
+.scene-table .el-cell[data-r="0"] { border-top: 0; }
+.scene-table .el-cell[data-c="0"] { border-left: 0; }
+.scene-table .el-cell.odd { background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
+.scene-table.has-head .el-cell.odd { background: none; }
+.scene-table.has-head .el-cell:not([data-r="0"]):not(.odd) { background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
+.scene-table.has-head .el-cell[data-r="0"] {
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+  border-left-color: color-mix(in srgb, var(--paper) 25%, transparent);
+}
+.scene-table.has-head .el-cell[data-r="1"] { border-top: 0; }

@@ -22,6 +22,9 @@ const PANEL_KEY = "deck-editor-panel";
 const SIZE = { top: 100, film: 208, steps: 52, panel: 300, gap: 32 };
 const REVEAL_ZONE = { x: 320, y: 72 };
 
+/** Largest table the size picker offers. */
+const TABLE_PICK = { rows: 8, cols: 10 };
+
 const ICONS = {
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -41,6 +44,7 @@ const ICONS = {
   image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/>',
   formula: '<path d="M18 5H7l6 7-6 7h11"/>',
   comment: '<path d="M4 5h16v11H9l-5 4z"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.8h18M9 4v16M15 4v16"/>',
   list: '<circle cx="5" cy="7" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="17" r="1.2"/><path d="M10 7h10M10 12h10M10 17h10"/>',
   alignLeft: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   alignCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
@@ -122,6 +126,21 @@ addStrings({
     "ed.tool.text": "Text box",
     "ed.insert.image": "Image",
     "ed.insert.formula": "Formula",
+    "ed.insert.table": "Table",
+    "ed.type.table": "Table",
+    "ed.p.table": "Table",
+    "ed.p.header": "Header row",
+    "ed.p.accent": "Colour",
+    "ed.table.rowAbove": "Insert a row above",
+    "ed.table.rowBelow": "Insert a row below",
+    "ed.table.colLeft": "Insert a column on the left",
+    "ed.table.colRight": "Insert a column on the right",
+    "ed.table.deleteRow": "Delete the row",
+    "ed.table.deleteRows": "Delete the rows",
+    "ed.table.deleteCol": "Delete the column",
+    "ed.table.deleteCols": "Delete the columns",
+    "ed.table.evenCols": "Even out the columns",
+    "ed.table.evenRows": "Even out the rows",
     "ed.formatOptions": "Format options",
     "ed.multiple": "{n} elements",
     "ed.type.text": "Text",
@@ -273,6 +292,21 @@ addStrings({
     "ed.tool.text": "Zone de texte",
     "ed.insert.image": "Image",
     "ed.insert.formula": "Formule",
+    "ed.insert.table": "Tableau",
+    "ed.type.table": "Tableau",
+    "ed.p.table": "Tableau",
+    "ed.p.header": "Ligne d'en-tête",
+    "ed.p.accent": "Couleur",
+    "ed.table.rowAbove": "Insérer une ligne au-dessus",
+    "ed.table.rowBelow": "Insérer une ligne en dessous",
+    "ed.table.colLeft": "Insérer une colonne à gauche",
+    "ed.table.colRight": "Insérer une colonne à droite",
+    "ed.table.deleteRow": "Supprimer la ligne",
+    "ed.table.deleteRows": "Supprimer les lignes",
+    "ed.table.deleteCol": "Supprimer la colonne",
+    "ed.table.deleteCols": "Supprimer les colonnes",
+    "ed.table.evenCols": "Répartir les colonnes uniformément",
+    "ed.table.evenRows": "Répartir les lignes uniformément",
     "ed.formatOptions": "Options de format",
     "ed.multiple": "{n} éléments",
     "ed.type.text": "Texte",
@@ -422,6 +456,13 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         ${["select", ...SHAPE_TOOLS].map((tool) => `<button class="ed-tool" data-tool="${tool}" title="${t(`ed.tool.${tool}`)}">${icon(tool)}</button>`).join("")}
         <button class="ed-tool" data-insert="image" title="${t("ed.insert.image")}">${icon("image")}</button>
         <button class="ed-tool" data-insert="formula" title="${t("ed.insert.formula")}">${icon("formula")}</button>
+        <span class="ed-pop-anchor">
+          <button class="ed-tool" data-pop="table" title="${t("ed.insert.table")}">${icon("table")}</button>
+          <div class="ed-pop ed-table-pick" data-for="table" hidden>
+            <div class="ed-table-grid">${Array.from({ length: TABLE_PICK.rows * TABLE_PICK.cols }, (_, k) => `<i data-r="${Math.floor(k / TABLE_PICK.cols) + 1}" data-c="${(k % TABLE_PICK.cols) + 1}"></i>`).join("")}</div>
+            <span class="ed-table-size">1 × 1</span>
+          </div>
+        </span>
         <input type="file" accept="image/*" class="ed-file" hidden />
         <span class="ed-sep"></span>
         <div class="ed-format" hidden>
@@ -662,6 +703,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       return item.run({ x: box.left, y: box.top - 4 });
     }
     if (target.dataset.tool) return canvas.editable(state.index) ? canvas.setTool(target.dataset.tool) : showToast(t("ed.visualOnly"));
+    if (target.dataset.pop === "table" && !canvas.editable(state.index)) return showToast(t("ed.visualOnly"));
     if (target.dataset.pop) return togglePop(target.dataset.pop);
     if (target.dataset.insert) {
       if (!canvas.editable(state.index)) return showToast(t("ed.visualOnly"));
@@ -794,8 +836,30 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   });
 
   function togglePop(name) {
-    formatBar.querySelectorAll(".ed-pop").forEach((pop) => (pop.hidden = pop.dataset.for !== name || !pop.hidden));
+    root.querySelectorAll(".ed-toolbar .ed-pop").forEach((pop) => (pop.hidden = pop.dataset.for !== name || !pop.hidden));
   }
+
+  // Table size picker: the pointer spans the rows and columns, a click inserts the table.
+  const tablePick = root.querySelector(".ed-table-pick");
+  const pickAt = (cell) => {
+    const r = Number(cell?.dataset.r ?? 0);
+    const c = Number(cell?.dataset.c ?? 0);
+    tablePick.querySelectorAll("i").forEach((i) => i.classList.toggle("on", Number(i.dataset.r) <= r && Number(i.dataset.c) <= c));
+    tablePick.querySelector(".ed-table-size").textContent = `${Math.max(1, c)} × ${Math.max(1, r)}`;
+    return { r, c };
+  };
+  tablePick.addEventListener("pointerover", (event) => event.target.matches("i") && pickAt(event.target));
+  tablePick.addEventListener("click", (event) => {
+    if (!event.target.matches("i")) return;
+    const { r, c } = pickAt(event.target);
+    togglePop(null);
+    pickAt(null);
+    canvas.insertTable(r, c);
+  });
+  // A click elsewhere closes an open picker.
+  addEventListener("pointerdown", (event) => {
+    if (!event.target.closest?.(".ed-pop-anchor")) togglePop(null);
+  });
 
   /** The formatting bar shows the style of the text being written or selected. */
   function renderFormat(editable) {
@@ -989,6 +1053,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
 
   const FILLS = ["none", "paper", "panel", "blue-fill", "green-fill", "red-fill", "blue", "green", "red", "ink"];
   const STROKES = ["none", "ink", "ink-soft", "blue", "green", "red"];
+  const TABLE_ACCENTS = ["blue", "green", "red", "ink"];
   const ENTERS = ["rise", "fade", "pop", "slide", "draw", "none"];
   const GEOMETRY = { line: ["x1", "y1", "x2", "y2"], box: ["x", "y", "w", "h"] };
 
@@ -1027,6 +1092,10 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         only("rect") ? `<div class="ed-row"><label><span>${t("ed.p.radius")}</span>${number("radius", first.radius ?? 0, 'min="0" max="400"')}</label></div>` : "",
       ];
       parts.push(section(t("ed.p.line"), rows.join("")));
+    }
+    if (only("table")) {
+      parts.push(section(t("ed.p.table"), `<label class="ed-check"><input type="checkbox" data-flag="header" ${first.header !== false ? "checked" : ""} /> ${t("ed.p.header")}</label>
+        <div class="ed-sub">${t("ed.p.accent")}</div>${swatches("accent", TABLE_ACCENTS, first.accent ?? "blue")}`));
     }
     if (only("image") && chosen.length === 1) {
       const fit = `<select data-prop="fit">${["contain", "cover"].map((f) => `<option value="${f}" ${(first.fit ?? "contain") === f ? "selected" : ""}>${t(`ed.p.fit.${f}`)}</option>`).join("")}</select>`;
@@ -1084,6 +1153,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   panelNode.addEventListener("change", (event) => {
     const input = event.target;
     if (input.dataset.flag === "display") return canvas.update({ display: input.checked ? undefined : false });
+    if (input.dataset.flag === "header") return canvas.update({ header: input.checked ? undefined : false });
     if (!input.dataset.prop || input.type === "range" || input.type === "textarea") return;
     canvas.update(patchOf(input));
   });

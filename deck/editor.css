@@ -668,3 +668,30 @@ body.reviewing .ed-canvas > * { display: none; }
 }
 .ed-comments[hidden] { display: none; }
 .ed-root .ed-comments svg { width: 12px; height: 12px; stroke-width: 2.2; }
+
+/* ---------- tables ---------- */
+
+/* Size picker under the toolbar button: the cells under the pointer light up. */
+.ed-pop.ed-table-pick { flex-direction: column; gap: 6px; padding: 10px; }
+.ed-table-grid { display: grid; grid-template-columns: repeat(10, 18px); gap: 3px; }
+.ed-table-grid i {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--u-border);
+  border-radius: 3px;
+  background: var(--u-bg);
+  cursor: pointer;
+}
+.ed-table-grid i.on { border-color: var(--u-accent); background: var(--u-accent-soft); }
+.ed-table-size { color: var(--u-muted); font: 600 12px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+/* Chosen cells of a selected table, and the borders that resize its columns and rows. */
+.ed-cells { outline: calc(2px * var(--ed-inv)) solid var(--ed-sel); background: color-mix(in srgb, var(--ed-sel) 12%, transparent); }
+.ed-canvas > .ed-grip { pointer-events: auto; }
+.ed-grip.col { width: calc(10px * var(--ed-inv)) !important; margin-left: calc(-5px * var(--ed-inv)); cursor: col-resize; }
+.ed-grip.row { height: calc(10px * var(--ed-inv)) !important; margin-top: calc(-5px * var(--ed-inv)); cursor: row-resize; }
+.ed-grip::after { content: ""; position: absolute; background: var(--ed-sel); opacity: 0; }
+.ed-grip.col::after { top: 0; bottom: 0; left: 50%; width: calc(2px * var(--ed-inv)); margin-left: calc(-1px * var(--ed-inv)); }
+.ed-grip.row::after { left: 0; right: 0; top: 50%; height: calc(2px * var(--ed-inv)); margin-top: calc(-1px * var(--ed-inv)); }
+.ed-grip:hover::after { opacity: 0.8; }
+.ed-section .ed-sub { margin: 12px 0 6px; color: var(--u-muted); font-size: 12px; }

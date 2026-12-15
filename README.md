@@ -197,6 +197,15 @@ Preview button plays the slide as it will be presented. The toolbar also adds a 
 LaTeX source is typed in the panel and drawn as you type, and an image, which can also be
 pasted or dropped on the page and is saved in the presentation's `assets/`.
 
+**Tables** come from the table button, whose grid picks the number of columns and rows as the
+pointer moves over it. A table takes the colours of the theme, with a header row (which the
+side panel turns off) and lightly banded rows. Once it is selected, a click picks a cell, a
+drag or Shift+click a range of cells, and a double-click or a letter writes in one (`Tab` goes
+to the next cell, and a new row after the last one). The borders between columns and between
+rows are dragged to resize them, and the frame moves the table. A right click inserts or
+deletes rows and columns, and evens out the widths of the chosen columns or the heights of the
+chosen rows.
+
 **Present** goes back to the slide alone, in fullscreen. The interface never shows in the
 presenter view, the thumbnails or an export. It is the shell of the upcoming visual editor.
 

@@ -119,8 +119,11 @@ Une slide peut aussi être une **scène** JSON, le format de l'éditeur visuel. 
 indiscernable d'une slide en code pour la navigation, les exports et `capture.py`.
 
 - `elements` est une liste ordonnée du fond vers l'avant. Chaque élément a un `id` unique, un
-  `type` (`text`, `bullets`, `rect`, `ellipse`, `line`, `arrow`, `tex`, `image`) et une position
-  en px de la scène (`x`, `y`, `w`, `h`, ou `x1`, `y1`, `x2`, `y2` pour un trait).
+  `type` (`text`, `bullets`, `rect`, `ellipse`, `line`, `arrow`, `tex`, `image`, `table`) et une
+  position en px de la scène (`x`, `y`, `w`, `h`, ou `x1`, `y1`, `x2`, `y2` pour un trait).
+- Un tableau n'a pas de `w` ni de `h`. `cols` et `rows` donnent la largeur de chaque colonne et
+  la hauteur minimale de chaque ligne, `cells[r][c]` le texte de chaque case. La première ligne
+  est un en-tête de la couleur `accent` (`blue` par défaut) sauf avec `"header": false`.
 - `step` (à partir de 1) donne l'étape d'apparition, `enter` l'effet (`rise`, `fade`, `pop`,
   `slide`, `draw`, `none`) et `exit` l'étape où l'élément disparaît.
 - Les couleurs sont des jetons du thème écrits sans `var()` (`"fill": "blue-fill"`,
