@@ -77,7 +77,8 @@
 /* Lists: a short green dash before each item. */
 .bullets { font-size: 38px; line-height: 1.3; }
 .bullets li { margin-bottom: 18px; padding-left: 56px; }
-.bullets li::before { left: 4px; top: 0.62em; width: 24px; height: 4px; border-radius: 0; background: var(--forest-dark); }
+/* A dash glyph rather than a drawn bar, whose thickness would round differently from line to line. */
+.bullets li::before { content: "\2013"; left: 4px; top: 0; width: auto; height: auto; border-radius: 0; background: none; color: var(--forest-dark); font-weight: 700; transform: none; }
 
 /* Blocks: an underlined bold heading over plain text, as in "Objectif :". */
 .box { border: 0; border-radius: 0; background: none; font-size: 38px; line-height: 1.2; }

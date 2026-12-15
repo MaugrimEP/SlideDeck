@@ -574,6 +574,12 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       endEdit();
       draw();
     }
+    // Tab indents by four spaces instead of moving the focus out of the text.
+    if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.shiftKey) document.execCommand("insertText", false, "\u00a0".repeat(4));
+    }
   }
 
   /** Pasted text arrives without its formatting. */
@@ -1101,7 +1107,13 @@ export function clean(html) {
     let out = "";
     for (const child of node.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) {
-        out += child.data.replace(/ /g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        // A run of spaces (Tab writes four) keeps its width: all but the last become &nbsp;.
+        out += child.data
+          .replace(/\u00a0/g, " ")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/ {2,}/g, (run) => "&nbsp;".repeat(run.length - 1) + " ");
         continue;
       }
       if (child.nodeType !== Node.ELEMENT_NODE) continue;
