@@ -40,6 +40,7 @@ const ICONS = {
   text: '<path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/>',
   formula: '<path d="M18 5H7l6 7-6 7h11"/>',
+  list: '<circle cx="5" cy="7" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="17" r="1.2"/><path d="M10 7h10M10 12h10M10 17h10"/>',
   alignLeft: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   alignCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   alignRight: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
@@ -170,6 +171,7 @@ addStrings({
     "ed.bold": "Bold",
     "ed.italic": "Italic",
     "ed.underline": "Underline",
+    "ed.list": "Bulleted list",
     "ed.color": "Text colour",
     "ed.color.ink": "Ink",
     "ed.color.ink-soft": "Grey",
@@ -319,6 +321,7 @@ addStrings({
     "ed.bold": "Gras",
     "ed.italic": "Italique",
     "ed.underline": "Souligné",
+    "ed.list": "Liste à puces",
     "ed.color": "Couleur du texte",
     "ed.color.ink": "Encre",
     "ed.color.ink-soft": "Gris",
@@ -429,6 +432,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
           <button class="ed-tool" data-format="bold" title="${t("ed.bold")} (Ctrl + B)"><b>B</b></button>
           <button class="ed-tool" data-format="italic" title="${t("ed.italic")} (Ctrl + I)"><i>I</i></button>
           <button class="ed-tool" data-format="underline" title="${t("ed.underline")} (Ctrl + U)"><u>U</u></button>
+          <button class="ed-tool" data-format="list" title="${t("ed.list")} (Ctrl + Shift + 8)">${icon("list")}</button>
           <span class="ed-pop-anchor">
             <button class="ed-tool" data-pop="color" title="${t("ed.color")}"><span class="ed-color-a">A<i></i></span></button>
             <div class="ed-pop" data-for="color" hidden>
@@ -443,9 +447,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
               ${["top", "middle", "bottom"].map((a) => `<button class="ed-tool" data-valign="${a}" title="${t(`ed.align.${a}`)}">${icon(`align${a[0].toUpperCase()}${a.slice(1)}`)}</button>`).join("")}
             </div>
           </span>
-          <span class="ed-sep"></span>
         </div>
-        <button class="ed-tool" data-act="overview" title="${hint("ed.overview", "overview")}">${icon("grid")}</button>
         <span class="ed-spring"></span>
         <button class="ed-tool" data-act="panel" data-mode="panel" title="${t("ed.panel")}">${icon("panel")}</button>
         <button class="ed-tool" data-act="fold" title="${hint("ed.fold", "editor")}">${icon("fold")}</button>
@@ -774,6 +776,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   function formatButton(name) {
     const style = canvas.textState();
     if (!style) return;
+    if (name === "list") return canvas.toggleList();
     if (name === "smaller" || name === "larger") return canvas.format("size", Math.max(8, style.size + (name === "larger" ? 4 : -4)));
     canvas.format(name, style.writing || !style[name] || undefined);
   }
@@ -797,6 +800,10 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     const size = formatBar.querySelector("[data-format=size]");
     if (document.activeElement !== size) size.value = style.size;
     for (const name of ["bold", "italic", "underline"]) formatBar.querySelector(`[data-format=${name}]`).classList.toggle("on", style[name]);
+    const list = formatBar.querySelector("[data-format=list]");
+    list.classList.toggle("on", style.type === "bullets");
+    // Only a text box becomes a list (not a shape, a formula or the title).
+    list.disabled = !style.listable;
     formatBar.querySelector(".ed-color-a i").style.background = `var(--${style.color})`;
     formatBar.querySelector('[data-pop="align"]').innerHTML = icon(`align${style.align[0].toUpperCase()}${style.align.slice(1)}`);
     formatBar.querySelectorAll("[data-align]").forEach((button) => button.classList.toggle("on", button.dataset.align === style.align));

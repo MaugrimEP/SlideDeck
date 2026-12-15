@@ -142,8 +142,9 @@ that appears when the pointer nears the top left corner, to bring the interface 
 the spirit of Google Slides:
 
 - a **menu bar** (File, Edit, View, Slide, Tools) and a **toolbar** with undo, the selection
-  tool, rectangle, ellipse, line and arrow, and the overview. The pen, laser, comments and
-  bibliography keep their keys and stay in the Tools menu.
+  tool, text box, rectangle, ellipse, line, arrow, image and formula, then the formatting of
+  the selected text. The overview, pen, laser, comments and bibliography keep their keys and
+  stay in the View and Tools menus.
 - a **vertical film strip** of the slides on the left, which uses the width of a 16:9 screen,
   where a click opens a slide and the eye icon skips it when presenting.
 - a **step bar** under the slide, to jump to any step.
@@ -174,7 +175,8 @@ and `Ctrl+Z` undoes it. Slides written in code are not edited here.
 and a double-click or `Enter` writes in a text, a list or the label of a shape. Formulas are
 typed as `$…$` and drawn when the writing ends (`Esc` or a click elsewhere), and a pasted text
 keeps no formatting. The formatting bar sets the font (text or heading font of the theme), the
-size, bold, italic, underline, a colour of the theme and the alignment. While writing, bold,
+size, bold, italic, underline, a colour of the theme, the alignment, and turns a text box into
+a bulleted list (one item per line) or back (`Ctrl+Shift+8`). While writing, bold,
 italic, underline and the colour apply to the selected words (`<b>`, `<i>`, `<u>`, a `c-blue`
 class), otherwise to the whole of the selected elements.
 

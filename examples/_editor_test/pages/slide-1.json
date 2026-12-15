@@ -1,0 +1,36 @@
+{
+  "layout": "title-text",
+  "elements": [
+    {
+      "id": "title",
+      "type": "text",
+      "role": "title",
+      "html": "Slide title"
+    },
+    {
+      "id": "body",
+      "type": "bullets",
+      "x": 160,
+      "y": 260,
+      "w": 1600,
+      "size": 40,
+      "items": [
+        "Text of the slide",
+        "Second line",
+        "Third"
+      ]
+    },
+    {
+      "id": "text1",
+      "type": "bullets",
+      "size": 40,
+      "x": 200,
+      "y": 872,
+      "w": 640,
+      "items": [
+        "Alpha",
+        "Beta"
+      ]
+    }
+  ]
+}

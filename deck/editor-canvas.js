@@ -34,6 +34,8 @@ const DEFAULT_SIZE = { w: 360, h: 220 };
 export const SHAPE_TOOLS = ["text", "rect", "ellipse", "line", "arrow"];
 /** Elements that hold text: double-click (or Enter) writes in them. */
 const TEXT_TYPES = new Set(["text", "bullets", "rect", "ellipse"]);
+/** A text box (not a title) or a list: the list button turns one into the other. */
+const listable = (element) => (element.type === "text" && element.role !== "title") || element.type === "bullets";
 /** Text whose height follows its content. */
 const FLOWING = new Set(["text", "bullets"]);
 const NEW_TEXT = { size: 40, w: 640 };
@@ -471,7 +473,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const node = nodeOf(element.id);
     const target = node?.matches(".el-content") ? node : node?.querySelector(".el-content");
     if (!target) return false;
-    target.innerHTML = element.type === "bullets" ? (element.items?.length ? element.items : [""]).map((item) => `<li>${item}</li>`).join("") : (element.html ?? "");
+    target.innerHTML = element.type === "bullets" ? (element.items?.length ? element.items : [""]).map((item) => `<li>${item || "<br>"}</li>`).join("") : (element.html ?? "");
     node.classList.remove("ed-ghost");
     target.contentEditable = "true";
     state.editing = { id: element.id, index: position().index, node, target, before };
@@ -488,7 +490,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   }
 
   /** Ends the writing: the text is cleaned and saved, an empty text box is removed. */
-  function endEdit() {
+  function endEdit({ keepEmpty = false } = {}) {
     const editing = state.editing;
     if (!editing) return;
     state.editing = null;
@@ -506,7 +508,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (element.type === "bullets") element.items = [...target.querySelectorAll(":scope > li")].map((li) => clean(li.innerHTML)).filter(Boolean);
       else element.html = clean(target.innerHTML);
       const empty = element.type === "bullets" ? !element.items.length : !element.html;
-      if (empty && element.type === "text" && element.role !== "title") {
+      if (empty && !keepEmpty && FLOWING.has(element.type) && element.role !== "title") {
         scene().elements = elements().filter((other) => other !== element);
         state.selection = [];
       } else if (empty && !FLOWING.has(element.type)) delete element.html;
@@ -519,7 +521,14 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     onTool(state.tool);
   }
 
+  const isListKey = (event) => (event.ctrlKey || event.metaKey) && event.shiftKey && event.code === "Digit8";
+
   function typingKey(event) {
+    if (isListKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return toggleList();
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -575,6 +584,34 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     onTool(state.tool);
   }
 
+  /**
+   * A text box becomes a bulleted list, one item per line, and a list becomes a text box
+   * again. While writing, the writing goes on in the new form.
+   */
+  function toggleList() {
+    const writing = state.editing;
+    // An empty box being written in is kept: it becomes an empty list.
+    if (writing) endEdit({ keepEmpty: true });
+    const list = selected().filter(listable);
+    if (!list.length) return;
+    remember();
+    for (const element of list) {
+      if (element.type === "text") {
+        element.type = "bullets";
+        element.items = (element.html ?? "").split(/<br\s*\/?>/).map((line) => line.trim()).filter(Boolean);
+        delete element.html;
+        delete element.valign;
+      } else {
+        element.type = "text";
+        element.html = (element.items ?? []).join("<br>");
+        delete element.items;
+      }
+      delete element.h;
+    }
+    changed();
+    if (writing && list.length === 1) startEdit(list[0]);
+  }
+
   /** Colours the selected words with a theme class (the default ink removes the colour). */
   function paint(token) {
     const range = getSelection().getRangeAt(0);
@@ -599,6 +636,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     return {
       writing,
       type: element.type,
+      listable: listable(element),
       font: element.font ?? "serif",
       size: element.size ?? Math.round(parseFloat(style?.fontSize) || 40),
       bold: writing ? command("bold") : Boolean(element.bold),
@@ -887,6 +925,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     tool: () => state.tool,
     textState,
     format,
+    toggleList,
     /** True while the user writes in an element. */
     writing: () => Boolean(state.editing),
     setTool,
@@ -928,6 +967,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (!has) return false;
       // Enter writes in the selected text, Ctrl+B / I / U format the whole of it.
       if (event.key === "Enter" && state.selection.length === 1) return startEdit(byId(state.selection[0]));
+      if (isListKey(event)) return toggleList(), true;
       const style = { b: "bold", i: "italic", u: "underline" }[key];
       if (ctrl && style && textState()) return format(style, !textState()[style] || undefined), true;
       if ((event.key === "Delete" || event.key === "Backspace") && !ctrl) return removeSelected();
@@ -1048,7 +1088,8 @@ function caret(target, at) {
   let range = at && document.caretRangeFromPoint?.(at.x, at.y);
   if (!range || !target.contains(range.startContainer)) {
     range = document.createRange();
-    range.selectNodeContents(target);
+    // In a list, the caret goes in the last item (typed text outside an item would be lost).
+    range.selectNodeContents(target.tagName === "UL" ? (target.lastElementChild ?? target) : target);
     range.collapse(false);
   }
   selection.removeAllRanges();
