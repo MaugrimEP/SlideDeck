@@ -46,9 +46,10 @@ export const TEXT_COLORS = ["ink", "ink-soft", "blue", "green", "red"];
  * `current()`: the mounted slide `{ el, tl, stops }`. `position()`: `{ index, step }`.
  * `refresh()`: builds the current slide again. `onSaved(index)`: a scene file was written.
  * `onTool(tool)`: the tool changed. `onContext(point)`: right click on an element.
- * `onError(message)`: a save failed.
+ * `onError(message)`: a save failed. `onFormula()`: a formula was double-clicked (its source
+ * is edited in the side panel).
  */
-export function createCanvas({ stage, slides, entries, current, position, refresh, onSaved, onTool, onContext, onError }) {
+export function createCanvas({ stage, slides, entries, current, position, refresh, onSaved, onTool, onContext, onError, onFormula }) {
   const layer = document.createElement("div");
   layer.className = "ed-canvas";
   stage.appendChild(layer);
@@ -244,7 +245,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   layer.addEventListener("dblclick", (event) => {
     if (!state.on || state.tool !== "select") return;
     const element = hit(point(event));
-    if (element) startEdit(element, { at: { x: event.clientX, y: event.clientY } });
+    if (element?.type === "tex") onFormula();
+    else if (element) startEdit(element, { at: { x: event.clientX, y: event.clientY } });
   });
   layer.addEventListener("pointerup", () => finish());
   layer.addEventListener("pointercancel", () => finish(true));
@@ -380,8 +382,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (h.includes("e")) right = stick(p.x, xs);
       if (h.includes("n")) top = stick(p.y, ys);
       if (h.includes("s")) bottom = stick(p.y, ys);
-      // Shift on a corner keeps the proportions.
-      if (shift && h.length === 2 && b.w && b.h) {
+      // Shift on a corner keeps the proportions, which an image keeps without it.
+      if ((element.type === "image" ? !shift : shift) && h.length === 2 && b.w && b.h) {
         const ratio = b.w / b.h;
         const w = Math.abs(right - left);
         const hgt = w / ratio;
@@ -608,6 +610,72 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     };
   }
 
+  // ---------- properties (side panel) ----------
+
+  let lastPatch = { key: "", at: 0 };
+
+  /**
+   * Sets properties of the selected elements (`undefined` or "" removes one). With `merge`,
+   * a run of changes of the same properties (a slider, a formula being typed) is undone at once.
+   */
+  function update(patch, { merge = false } = {}) {
+    const list = selected();
+    if (!list.length) return;
+    const key = Object.keys(patch).join();
+    if (!merge || key !== lastPatch.key || Date.now() - lastPatch.at > NUDGE_PAUSE * 2) remember();
+    lastPatch = { key, at: Date.now() };
+    for (const element of list) {
+      for (const [name, value] of Object.entries(patch)) {
+        if (value === undefined || value === "" || value === null || Number.isNaN(value)) delete element[name];
+        else element[name] = value;
+      }
+    }
+    changed();
+  }
+
+  /** Adds an element in the middle of the stage, at the next step, and selects it. */
+  function insert(element) {
+    remember();
+    const step = position().step + 1;
+    if (step > 1) element.step = step;
+    elements().push(element);
+    state.selection = [element.id];
+    setTool("select");
+    changed();
+    return element;
+  }
+
+  function insertFormula() {
+    return insert({ id: freshId("formula"), type: "tex", tex: "a^2 + b^2 = c^2", size: 64, x: 760, y: 480 });
+  }
+
+  /** Saves an image file in assets/ (tools/serve.py) and places it, at most 960×600. */
+  async function insertImage(file) {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+    const response = await fetch(new URL("__asset", location.href), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: file.name || "image.png", data }),
+    });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(answer.error ?? response.status);
+    const size = await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth || 640, h: img.naturalHeight || 400 });
+      img.onerror = () => resolve({ w: 640, h: 400 });
+      img.src = new URL(answer.src, location.href).href;
+    });
+    const k = Math.min(1, 960 / size.w, 600 / size.h);
+    const w = Math.round(size.w * k);
+    const h = Math.round(size.h * k);
+    return insert({ id: freshId("image"), type: "image", src: answer.src, x: Math.round((NS_STAGE.w - w) / 2), y: Math.round((NS_STAGE.h - h) / 2), w, h });
+  }
+
   // ---------- drawing the layer ----------
 
   function guides(lines) {
@@ -827,6 +895,13 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     undo,
     /** Element changes of the current slide that Ctrl+Z can undo. */
     hasHistory: () => (history.get(historyKey())?.length ?? 0) > 0,
+    /** The selected elements of the current slide (the side panel shows their properties). */
+    selection: () => (state.on ? selected() : []),
+    /** Box of an element in stage pixels. */
+    bounds,
+    update,
+    insertFormula,
+    insertImage,
     /** The slides were read again: the selection belonged to the previous slide. */
     rebuild() {
       clearTimeout(saveTimer);

@@ -38,6 +38,8 @@ const ICONS = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   select: '<path d="M5 3l14 8-6 2-3 6z"/>',
   text: '<path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/>',
+  formula: '<path d="M18 5H7l6 7-6 7h11"/>',
   alignLeft: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   alignCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   alignRight: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
@@ -86,7 +88,7 @@ addStrings({
     "ed.kind.code": "Code",
     "ed.kind.scene": "Visual",
     "ed.kindHelp.code": "Written in code by you or an agent. Ask the agent to change it, or leave comments.",
-    "ed.kindHelp.scene": "Described as data in a .json file, which the visual editor will change directly.",
+    "ed.kindHelp.scene": "Described as data in a .json file, which the editor changes directly. Select an element to see its format options.",
     "ed.source": "File",
     "ed.function": "Function",
     "ed.steps": "Steps",
@@ -116,6 +118,49 @@ addStrings({
     "ed.error": "Could not save the change ({error})",
     "ed.tool.select": "Select",
     "ed.tool.text": "Text box",
+    "ed.insert.image": "Image",
+    "ed.insert.formula": "Formula",
+    "ed.formatOptions": "Format options",
+    "ed.multiple": "{n} elements",
+    "ed.type.text": "Text",
+    "ed.type.bullets": "List",
+    "ed.type.rect": "Rectangle",
+    "ed.type.ellipse": "Ellipse",
+    "ed.type.line": "Line",
+    "ed.type.arrow": "Arrow",
+    "ed.type.tex": "Formula",
+    "ed.type.image": "Image",
+    "ed.p.geometry": "Position and size",
+    "ed.p.fill": "Fill",
+    "ed.p.line": "Outline",
+    "ed.p.none": "None",
+    "ed.p.width": "Thickness",
+    "ed.p.dash": "Dashes",
+    "ed.p.dash.solid": "Solid",
+    "ed.p.dash.dashed": "Dashed",
+    "ed.p.dash.dotted": "Dotted",
+    "ed.p.radius": "Corner radius",
+    "ed.p.opacity": "Opacity",
+    "ed.p.formula": "LaTeX source",
+    "ed.p.display": "Display style (large operators)",
+    "ed.p.fit": "Fit",
+    "ed.p.fit.contain": "Whole image",
+    "ed.p.fit.cover": "Fill the box",
+    "ed.p.alt": "Description (alt)",
+    "ed.p.animation": "Animation",
+    "ed.preview": "Preview the animation",
+    "ed.p.step": "Appears at step",
+    "ed.p.enter": "Entrance",
+    "ed.p.exit": "Leaves at step",
+    "ed.p.never": "never",
+    "ed.enter.rise": "Rise",
+    "ed.enter.fade": "Fade",
+    "ed.enter.pop": "Pop",
+    "ed.enter.slide": "Slide in",
+    "ed.enter.draw": "Draw",
+    "ed.enter.none": "Instant",
+    "ed.enter.default": "Default",
+    "ed.imageError": "The image could not be added ({error})",
     "ed.font": "Font",
     "ed.font.serif": "Text font",
     "ed.font.display": "Heading font",
@@ -192,7 +237,7 @@ addStrings({
     "ed.kind.code": "Code",
     "ed.kind.scene": "Visuelle",
     "ed.kindHelp.code": "Écrite en code, par vous ou un agent. Demandez la modification à l'agent, ou laissez des commentaires.",
-    "ed.kindHelp.scene": "Décrite en données dans un fichier .json, que l'éditeur visuel modifiera directement.",
+    "ed.kindHelp.scene": "Décrite en données dans un fichier .json, que l'éditeur modifie directement. Sélectionnez un élément pour voir ses options de format.",
     "ed.source": "Fichier",
     "ed.function": "Fonction",
     "ed.steps": "Étapes",
@@ -222,6 +267,49 @@ addStrings({
     "ed.error": "La modification n'a pas pu être enregistrée ({error})",
     "ed.tool.select": "Sélectionner",
     "ed.tool.text": "Zone de texte",
+    "ed.insert.image": "Image",
+    "ed.insert.formula": "Formule",
+    "ed.formatOptions": "Options de format",
+    "ed.multiple": "{n} éléments",
+    "ed.type.text": "Texte",
+    "ed.type.bullets": "Liste",
+    "ed.type.rect": "Rectangle",
+    "ed.type.ellipse": "Ellipse",
+    "ed.type.line": "Trait",
+    "ed.type.arrow": "Flèche",
+    "ed.type.tex": "Formule",
+    "ed.type.image": "Image",
+    "ed.p.geometry": "Position et taille",
+    "ed.p.fill": "Remplissage",
+    "ed.p.line": "Contour",
+    "ed.p.none": "Aucun",
+    "ed.p.width": "Épaisseur",
+    "ed.p.dash": "Tirets",
+    "ed.p.dash.solid": "Plein",
+    "ed.p.dash.dashed": "Tirets",
+    "ed.p.dash.dotted": "Pointillés",
+    "ed.p.radius": "Arrondi des coins",
+    "ed.p.opacity": "Opacité",
+    "ed.p.formula": "Source LaTeX",
+    "ed.p.display": "Style display (grands opérateurs)",
+    "ed.p.fit": "Ajustement",
+    "ed.p.fit.contain": "Image entière",
+    "ed.p.fit.cover": "Remplir le cadre",
+    "ed.p.alt": "Description (alt)",
+    "ed.p.animation": "Animation",
+    "ed.preview": "Voir l'animation",
+    "ed.p.step": "Apparaît à l'étape",
+    "ed.p.enter": "Entrée",
+    "ed.p.exit": "Disparaît à l'étape",
+    "ed.p.never": "jamais",
+    "ed.enter.rise": "Montée",
+    "ed.enter.fade": "Fondu",
+    "ed.enter.pop": "Rebond",
+    "ed.enter.slide": "Glissé",
+    "ed.enter.draw": "Tracé",
+    "ed.enter.none": "Immédiate",
+    "ed.enter.default": "Par défaut",
+    "ed.imageError": "L'image n'a pas pu être ajoutée ({error})",
     "ed.font": "Police",
     "ed.font.serif": "Police du texte",
     "ed.font.display": "Police des titres",
@@ -282,7 +370,7 @@ const STUB = { area: () => null, active: () => false, editing: () => false, togg
  * slides skipped when presenting. `extraInset()`: width taken on the right by another panel
  * (edit-mode comments). `onLayout()`: the stage must be fitted again.
  */
-export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf }) {
+export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf, play }) {
   if (!editorAvailable()) return STUB;
   loadStyle("editor.css");
   const state = { active: remembered(ACTIVE_KEY, false), panel: remembered(PANEL_KEY, false), index: 0, step: 0, steps: 1, menu: null };
@@ -300,6 +388,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     },
     onTool: () => render(),
     onContext: (at) => openMenu("element", at),
+    onFormula: () => setPanel(true, ".ed-formula"),
     onError: (message) => showToast(t("ed.error", { error: message })),
   });
 
@@ -324,6 +413,9 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         <button class="ed-tool" data-act="undo" title="${t("ed.undo")} (Ctrl + Z)">${icon("undo")}</button>
         <span class="ed-sep"></span>
         ${["select", ...SHAPE_TOOLS].map((tool) => `<button class="ed-tool" data-tool="${tool}" title="${t(`ed.tool.${tool}`)}">${icon(tool)}</button>`).join("")}
+        <button class="ed-tool" data-insert="image" title="${t("ed.insert.image")}">${icon("image")}</button>
+        <button class="ed-tool" data-insert="formula" title="${t("ed.insert.formula")}">${icon("formula")}</button>
+        <input type="file" accept="image/*" class="ed-file" hidden />
         <span class="ed-sep"></span>
         <div class="ed-format" hidden>
           <select class="ed-select" data-format="font" title="${t("ed.font")}">
@@ -480,6 +572,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       { label: "ed.presenter", key: "presenter", run: actions.presenter },
       { label: "ed.overview", key: "overview", run: actions.overview },
       { label: "ed.panel", run: () => setPanel(!state.panel), checked: state.panel },
+      { label: "ed.preview", run: preview, disabled: !canvas.editable(state.index) },
       { label: "ed.fullscreen", key: "fullscreen", run: actions.fullscreen },
     ],
     slide: () => [
@@ -498,7 +591,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       { label: "ed.bib", key: "bib", run: actions.bib },
     ],
     // Right click on the slide being edited.
-    element: () => canvas.menuItems(),
+    element: () => [...canvas.menuItems(), "-", { label: "ed.formatOptions", run: () => setPanel(true) }],
     // Right click on a thumbnail.
     context: () => [...(canEdit ? [] : [{ label: "ed.migrate", run: migrate }, "-"]), ...slideItems(state.index)],
   };
@@ -563,6 +656,11 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     }
     if (target.dataset.tool) return canvas.editable(state.index) ? canvas.setTool(target.dataset.tool) : showToast(t("ed.visualOnly"));
     if (target.dataset.pop) return togglePop(target.dataset.pop);
+    if (target.dataset.insert) {
+      if (!canvas.editable(state.index)) return showToast(t("ed.visualOnly"));
+      if (target.dataset.insert === "formula") return canvas.insertFormula(), setPanel(true, ".ed-formula");
+      return root.querySelector(".ed-file").click();
+    }
     if (target.dataset.color) return togglePop(null), canvas.format("color", target.dataset.color === "ink" ? undefined : target.dataset.color);
     if (target.dataset.align) return togglePop(null), canvas.format("align", target.dataset.align);
     if (target.dataset.valign) return togglePop(null), canvas.format("valign", target.dataset.valign === "top" ? undefined : target.dataset.valign);
@@ -576,6 +674,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     const act = target.dataset.act;
     if (act === "present") present();
     else if (act === "panel") setPanel(!state.panel);
+    else if (act === "preview") preview();
     else if (act === "fold") toggle(false);
     else if (act === "undo") undo();
     else if (act === "prev") goto(state.index, Math.max(0, state.step - 1));
@@ -755,11 +854,36 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
   }
 
-  function setPanel(on) {
+  /**
+   * Plays the slide as it will be presented, without the editing layer, then goes back to
+   * editing. A click or a key stops it.
+   */
+  let previewing = false;
+  function preview() {
+    if (previewing) return;
+    previewing = true;
+    const stop = () => {
+      if (!previewing) return;
+      previewing = false;
+      removeEventListener("pointerdown", stop, true);
+      removeEventListener("keydown", stop, true);
+      refresh();
+    };
+    // Listened after this click, which started the preview.
+    setTimeout(() => {
+      addEventListener("pointerdown", stop, true);
+      addEventListener("keydown", stop, true);
+    });
+    play(stop);
+  }
+
+  /** Opens or closes the side panel, and puts the cursor in `focus` (a field) when given. */
+  function setPanel(on, focus = null) {
     state.panel = on;
     remember(PANEL_KEY, on);
     render();
     layout();
+    if (focus) root.querySelector(`.ed-panel ${focus}`)?.focus();
   }
 
   function toggle(on = !state.active) {
@@ -797,7 +921,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       button.classList.toggle("on", editable && button.dataset.tool === canvas.tool());
       button.classList.toggle("muted", !editable);
     });
-    canvas.sync(state.active);
+    canvas.sync(state.active && !previewing);
     renderFormat(editable);
     root.querySelectorAll("[data-op]").forEach((button) => button.classList.toggle("muted", !canEdit));
     if (!state.active) return;
@@ -822,6 +946,12 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   function renderPanel() {
     const panel = root.querySelector(".ed-panel");
     if (!state.active || !state.panel) return;
+    const chosen = canvas.selection();
+    // The fields being typed in are not drawn again under the cursor.
+    const signature = `${state.index}:${chosen.map((element) => element.id).join()}`;
+    if (panel.contains(document.activeElement) && panel.dataset.signature === signature) return;
+    panel.dataset.signature = signature;
+    if (chosen.length) return renderOptions(panel, chosen);
     const i = state.index;
     const entry = entries[i] ?? {};
     const scene = slides[i].scene;
@@ -837,9 +967,153 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       <span class="ed-kind ${kind}">${t(`ed.kind.${kind}`)}</span>
       <p class="ed-help">${t(`ed.kindHelp.${kind}`)}</p>
       <dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>
-      <label class="ed-check"><input type="checkbox" ${isHidden(i) ? "checked" : ""} data-hide-box /> ${t("ed.hidden")}</label>`;
+      <label class="ed-check"><input type="checkbox" ${isHidden(i) ? "checked" : ""} data-hide-box /> ${t("ed.hidden")}</label>
+      ${scene ? `<button class="ed-wide" data-act="preview">${icon("play")} ${t("ed.preview")}</button>` : ""}`;
     panel.querySelector("[data-hide-box]").addEventListener("change", () => hide(i));
   }
+
+  // ---------- format options of the selected elements ----------
+
+  const FILLS = ["none", "paper", "panel", "blue-fill", "green-fill", "red-fill", "blue", "green", "red", "ink"];
+  const STROKES = ["none", "ink", "ink-soft", "blue", "green", "red"];
+  const ENTERS = ["rise", "fade", "pop", "slide", "draw", "none"];
+  const GEOMETRY = { line: ["x1", "y1", "x2", "y2"], box: ["x", "y", "w", "h"] };
+
+  /** Side panel of the selected elements: the values shown are those of the first one. */
+  function renderOptions(panel, chosen) {
+    const [first] = chosen;
+    const types = new Set(chosen.map((element) => element.type));
+    const has = (...list) => list.some((type) => types.has(type));
+    const only = (...list) => [...types].every((type) => list.includes(type));
+    const line = only("line", "arrow");
+    const title = chosen.length > 1 ? t("ed.multiple", { n: chosen.length }) : t(`ed.type.${first.type}`);
+    const number = (name, value, attrs = "") => `<input type="number" data-prop="${name}" value="${value ?? ""}" ${attrs} />`;
+    const swatches = (name, list, value) =>
+      `<div class="ed-swatches">${list
+        .map((token) => `<button class="ed-swatch${token === "none" ? " none" : ""}${(value ?? "none") === token ? " on" : ""}" data-set="${name}" data-value="${token}" title="${token === "none" ? t("ed.p.none") : token}" style="--swatch: ${token === "none" ? "transparent" : `var(--${token})`}"></button>`)
+        .join("")}</div>`;
+    const section = (heading, body, extra = "") => `<section class="ed-section ${extra}"><h4>${heading}</h4>${body}</section>`;
+    const parts = [];
+    if (chosen.length === 1) {
+      const box = canvas.bounds(first);
+      const keys = line ? GEOMETRY.line : GEOMETRY.box;
+      const value = (key) => Math.round(first[key] ?? { x: box.x, y: box.y, w: box.w, h: box.h }[key] ?? 0);
+      parts.push(section(t("ed.p.geometry"), `<div class="ed-grid4">${keys.map((key) => `<label><span>${key.toUpperCase()}</span>${number(key, value(key))}</label>`).join("")}</div>`));
+    }
+    if (first.type === "tex" && chosen.length === 1) {
+      parts.push(section(t("ed.p.formula"), `<textarea class="ed-formula" data-prop="tex" rows="3" spellcheck="false">${escape(first.tex ?? "")}</textarea>
+        <label class="ed-check"><input type="checkbox" data-flag="display" ${first.display !== false ? "checked" : ""} /> ${t("ed.p.display")}</label>`));
+    }
+    if (has("rect", "ellipse")) parts.push(section(t("ed.p.fill"), swatches("fill", FILLS, first.fill)));
+    if (has("rect", "ellipse", "line", "arrow")) {
+      const dash = `<select data-prop="dash">${["solid", "dashed", "dotted"].map((d) => `<option value="${d}" ${(first.dash ?? "solid") === d ? "selected" : ""}>${t(`ed.p.dash.${d}`)}</option>`).join("")}</select>`;
+      const rows = [
+        line ? "" : swatches("stroke", STROKES, first.stroke ?? (line ? "ink" : "none")),
+        line ? swatches("stroke", STROKES.slice(1), first.stroke ?? "ink") : "",
+        `<div class="ed-row"><label><span>${t("ed.p.width")}</span>${number("strokeWidth", first.strokeWidth ?? 3, 'min="0" max="40" step="0.5"')}</label><label><span>${t("ed.p.dash")}</span>${dash}</label></div>`,
+        only("rect") ? `<div class="ed-row"><label><span>${t("ed.p.radius")}</span>${number("radius", first.radius ?? 0, 'min="0" max="400"')}</label></div>` : "",
+      ];
+      parts.push(section(t("ed.p.line"), rows.join("")));
+    }
+    if (only("image") && chosen.length === 1) {
+      const fit = `<select data-prop="fit">${["contain", "cover"].map((f) => `<option value="${f}" ${(first.fit ?? "contain") === f ? "selected" : ""}>${t(`ed.p.fit.${f}`)}</option>`).join("")}</select>`;
+      parts.push(section(t("ed.type.image"), `<div class="ed-row"><label><span>${t("ed.p.fit")}</span>${fit}</label></div>
+        <label class="ed-field"><span>${t("ed.p.alt")}</span><input type="text" data-prop="alt" value="${escape(first.alt ?? "")}" /></label>`));
+    }
+    const opacity = Math.round((first.opacity ?? 1) * 100);
+    parts.push(section(t("ed.p.opacity"), `<div class="ed-row"><input type="range" min="0" max="100" data-prop="opacity" value="${opacity}" /><output>${opacity} %</output></div>`));
+    const enter = `<select data-prop="enter"><option value="">${t("ed.enter.default")}</option>${ENTERS.map((e) => `<option value="${e}" ${first.enter === e ? "selected" : ""}>${t(`ed.enter.${e}`)}</option>`).join("")}</select>`;
+    parts.push(
+      section(
+        t("ed.p.animation"),
+        `<div class="ed-row"><label><span>${t("ed.p.step")}</span>${number("step", first.step ?? 1, 'min="1" max="50"')}</label><label><span>${t("ed.p.enter")}</span>${enter}</label></div>
+         <div class="ed-row"><label><span>${t("ed.p.exit")}</span>${number("exit", first.exit ?? "", `min="2" max="50" placeholder="${t("ed.p.never")}"`)}</label></div>
+         <button class="ed-wide" data-act="preview">${icon("play")} ${t("ed.preview")}</button>`,
+      ),
+    );
+    panel.innerHTML = `
+      <header><strong>${title}</strong><button class="ed-icon small" data-act="panel" title="${t("ed.panelClose")}">×</button></header>
+      ${parts.join("")}`;
+  }
+
+  /** Value of a field of the panel, as it goes in the scene. */
+  function fieldValue(input) {
+    const name = input.dataset.prop;
+    if (name === "opacity") return Number(input.value) >= 100 ? undefined : Number(input.value) / 100;
+    if (input.type === "number") return input.value === "" ? undefined : Number(input.value);
+    if (name === "dash") return input.value === "solid" ? undefined : input.value;
+    if (name === "fit") return input.value === "contain" ? undefined : input.value;
+    return input.value;
+  }
+
+  /** A position or a size: an element placed by the theme (title) gets its whole box. */
+  function patchOf(input) {
+    const name = input.dataset.prop;
+    let value = fieldValue(input);
+    if (name === "step") value = Math.max(1, Math.round(Number(input.value) || 1)) > 1 ? Math.round(Number(input.value)) : undefined;
+    const [element] = canvas.selection();
+    if (!GEOMETRY.box.includes(name) || canvas.selection().length !== 1 || ["line", "arrow"].includes(element.type)) return { [name]: value };
+    const box = canvas.bounds(element);
+    const patch = { x: element.x ?? Math.round(box.x), y: element.y ?? Math.round(box.y), w: element.w ?? Math.round(box.w) };
+    if (element.h !== undefined || name === "h") patch.h = element.h ?? Math.round(box.h);
+    patch[name] = value ?? patch[name];
+    return patch;
+  }
+
+  const panelNode = root.querySelector(".ed-panel");
+  // Sliders and the formula change as they move, the other fields when they are left.
+  panelNode.addEventListener("input", (event) => {
+    const input = event.target;
+    if (!input.dataset.prop || !["range", "textarea"].includes(input.type)) return;
+    if (input.type === "range") input.nextElementSibling.textContent = `${input.value} %`;
+    canvas.update(patchOf(input), { merge: true });
+  });
+  panelNode.addEventListener("change", (event) => {
+    const input = event.target;
+    if (input.dataset.flag === "display") return canvas.update({ display: input.checked ? undefined : false });
+    if (!input.dataset.prop || input.type === "range" || input.type === "textarea") return;
+    canvas.update(patchOf(input));
+  });
+  panelNode.addEventListener("keydown", (event) => {
+    // Enter applies a number at once, Esc gives the keyboard back to the slide.
+    if (event.key === "Enter" && event.target.type === "number") event.target.dispatchEvent(new Event("change", { bubbles: true }));
+    if (event.key === "Escape") event.target.blur();
+    event.stopPropagation();
+  });
+  panelNode.addEventListener("click", (event) => {
+    const swatch = event.target.closest("[data-set]");
+    if (!swatch) return;
+    canvas.update({ [swatch.dataset.set]: swatch.dataset.value });
+  });
+
+  // ---------- images: button, paste or drop ----------
+
+  async function addImage(file) {
+    if (!file?.type.startsWith("image/") || !canvas.editable(state.index)) return;
+    document.body.classList.add("ed-saving");
+    try {
+      await canvas.insertImage(file);
+    } catch (error) {
+      showToast(t("ed.imageError", { error: error.message }));
+    } finally {
+      document.body.classList.remove("ed-saving");
+    }
+  }
+  root.querySelector(".ed-file").addEventListener("change", (event) => {
+    addImage(event.target.files[0]);
+    event.target.value = "";
+  });
+  document.addEventListener("paste", (event) => {
+    if (!state.active || canvas.writing() || event.target.closest?.("input, textarea, [contenteditable]")) return;
+    const file = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith("image/"));
+    if (file) event.preventDefault(), addImage(file);
+  });
+  addEventListener("dragover", (event) => state.active && event.dataTransfer?.types.includes("Files") && event.preventDefault());
+  addEventListener("drop", (event) => {
+    if (!state.active || !event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    addImage([...event.dataTransfer.files].find((item) => item.type.startsWith("image/")));
+  });
 
   function refreshHidden() {
     frames.forEach((frame, i) => {
@@ -905,7 +1179,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       return false;
     },
     /** True while the slide at `index` is edited: deck.js shows it still. */
-    editing: (index) => state.active && canvas.editable(index),
+    editing: (index) => state.active && !previewing && canvas.editable(index),
     /** Pen, laser or comments active: their toolbar button is highlighted. */
     setMode(mode, on) {
       document.body.classList.toggle(`ed-mode-${mode}`, on);

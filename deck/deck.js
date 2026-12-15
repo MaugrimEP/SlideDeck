@@ -251,6 +251,14 @@ export async function startDeck(list, config = {}) {
       state.index = -1;
       show(index, step, false);
     },
+    /** Plays the current slide from its start to its end (animation preview), then `done()`. */
+    play(done) {
+      const { index } = state;
+      state.index = -1;
+      show(index, 0, false);
+      const { tl } = state.current;
+      state.tween = tl.tweenFromTo(0, tl.duration(), { onComplete: done });
+    },
     /** A scene was saved: the presenter window loads it again. */
     onSaved: () => presenter.reloadPeers(state.index, state.step),
     rebuild,

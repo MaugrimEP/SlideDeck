@@ -152,8 +152,21 @@ export function textStyle(node, element) {
 export function richText(html = "") {
   return html
     .replace(/\\\$/g, "\u0000")
-    .replace(/\$\$([\s\S]+?)\$\$|\$([^$]+?)\$/g, (_, display, inline) => tex(decode(display ?? inline), Boolean(display)))
+    .replace(/\$\$([\s\S]+?)\$\$|\$([^$]+?)\$/g, (_, display, inline) => formulaHtml(decode(display ?? inline), Boolean(display)))
     .replace(/\u0000/g, "$");
+}
+
+/**
+ * KaTeX HTML of a formula. A formula that does not parse (being typed in the editor, or
+ * mistyped) shows its source in red instead of breaking the whole slide.
+ */
+function formulaHtml(source, display) {
+  try {
+    return tex(source, display);
+  } catch (error) {
+    const safe = source.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    return `<span class="tex-error" title="${error.message.replace(/"/g, "&quot;")}" style="color: var(--red); font-family: monospace">${safe}</span>`;
+  }
 }
 
 function decode(html) {
@@ -208,7 +221,7 @@ function formula(root, element) {
   const node = box(root, element);
   textStyle(node, element);
   valign(node, element);
-  node.innerHTML = valignWrap(element, tex(element.tex ?? "", element.display !== false));
+  node.innerHTML = valignWrap(element, formulaHtml(element.tex ?? "", element.display !== false));
   return node;
 }
 

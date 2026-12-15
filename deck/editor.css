@@ -597,3 +597,55 @@ body.reviewing .ed-canvas > * { display: none; }
   background: var(--swatch) !important;
 }
 .ed-swatch:hover { outline: 2px solid var(--u-accent-soft); }
+
+/* ---------- format options (side panel) ---------- */
+
+.ed-section { padding: 14px 0; border-top: 1px solid var(--u-line); }
+.ed-section h4 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--u-muted); }
+.ed-section label > span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--u-muted); }
+.ed-grid4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; }
+.ed-row { display: flex; align-items: flex-end; gap: 10px; margin-top: 8px; }
+.ed-row > label { flex: 1; min-width: 0; }
+.ed-row output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--u-text-soft); }
+.ed-row input[type="range"] { flex: 1; accent-color: var(--u-accent); }
+.ed-field { display: block; margin-top: 10px; }
+.ed-panel input[type="number"],
+.ed-panel input[type="text"],
+.ed-panel select,
+.ed-panel textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--u-border);
+  border-radius: 6px;
+  background: var(--u-bg);
+  color: var(--u-text);
+  font: 13px system-ui, sans-serif;
+}
+.ed-panel textarea {
+  height: auto;
+  padding: 8px;
+  resize: vertical;
+  font: 13px/1.4 ui-monospace, monospace;
+}
+.ed-panel :is(input, select, textarea):focus { outline: 2px solid var(--u-accent-soft); border-color: var(--u-accent); }
+.ed-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-swatch.on { outline: 2px solid var(--u-accent); outline-offset: 1px; }
+/* "None": a crossed circle. */
+.ed-swatch.none { background: linear-gradient(135deg, transparent 46%, var(--u-danger) 46% 54%, transparent 54%) !important; }
+.ed-section .ed-check { margin-top: 10px; font-size: 13px; }
+.ed-wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  margin-top: 14px;
+  border-radius: 8px;
+  background: var(--u-accent-soft) !important;
+  color: var(--u-accent) !important;
+  font-weight: 600 !important;
+}
+.ed-wide svg { width: 16px !important; height: 16px !important; }

@@ -178,6 +178,13 @@ size, bold, italic, underline, a colour of the theme and the alignment. While wr
 italic, underline and the colour apply to the selected words (`<b>`, `<i>`, `<u>`, a `c-blue`
 class), otherwise to the whole of the selected elements.
 
+**Format options** (side panel, or a right click on an element) show the selected elements:
+position and size, fill, outline (colour, thickness, dashes, corner radius), opacity, and their
+animation (the step where they appear, the entrance effect, the step where they leave). The
+Preview button plays the slide as it will be presented. The toolbar also adds a formula, whose
+LaTeX source is typed in the panel and drawn as you type, and an image, which can also be
+pasted or dropped on the page and is saved in the presentation's `assets/`.
+
 **Present** goes back to the slide alone, in fullscreen. The interface never shows in the
 presenter view, the thumbnails or an export. It is the shell of the upcoming visual editor.
 

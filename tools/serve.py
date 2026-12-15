@@ -1,4 +1,6 @@
 import argparse
+import base64
+import binascii
 import errno
 import hashlib
 import json
@@ -64,7 +66,7 @@ def latest_change(folders: list[Path], files: tuple[Path, ...] = ()) -> float:
     return max(dates, default=0.0)
 
 
-def write_silently(target: Path, content: str | None) -> None:
+def write_silently(target: Path, content: str | bytes | None) -> None:
     """Writes a file (deletes it with None) without reloading the open pages."""
     date = target.stat().st_mtime if target.exists() else 0.0
     written, seen = SELF_WRITES.get(target, (None, date))
@@ -74,7 +76,10 @@ def write_silently(target: Path, content: str | None) -> None:
         SELF_WRITES.pop(target, None)
         return
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content)
+    if isinstance(content, bytes):
+        target.write_bytes(content)
+    else:
+        target.write_text(content)
     SELF_WRITES[target] = (target.stat().st_mtime, before)
 
 
@@ -109,6 +114,30 @@ def free_scene(project: Path, prefix: str) -> str:
     while (project / "pages" / f"{prefix}-{n}.json").exists():
         n += 1
     return f"pages/{prefix}-{n}.json"
+
+
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif"}
+MAX_IMAGE = 25 * 1024 * 1024
+
+
+def save_asset(project: Path, name: Any, data: Any) -> str:
+    """Image sent by the editor (base64), saved under a free name in assets/."""
+    stem, dot, ext = str(name or "image.png").rpartition(".")
+    ext = f".{ext.lower()}" if dot else ".png"
+    if ext not in IMAGE_TYPES:
+        raise ValueError(f"not an image: {name!r}")
+    content = base64.b64decode(str(data), validate=True)
+    if not content or len(content) > MAX_IMAGE:
+        raise ValueError("image empty or too large")
+    stem = re.sub(r"[^\w-]+", "-", stem or "image").strip("-")[:60] or "image"
+    target = project / "assets" / f"{stem}{ext}"
+    n = 1
+    while target.exists() and target.read_bytes() != content:
+        n += 1
+        target = project / "assets" / f"{stem}-{n}{ext}"
+    if not target.exists():
+        write_silently(target, content)
+    return f"assets/{target.name}"
 
 
 def scene_file(project: Path, src: Any) -> Path:
@@ -440,8 +469,9 @@ class DeckHandler(SimpleHTTPRequestHandler):
 
         slides.json and the scenes are written silently, since the page that changed them reads
         them again in place and tells the presenter window to reload. The migration rewrites
-        index.html and reloads every window. A scene sent without `src` is created under a free name (`pages/slide-N.json`), returned in the answer, and
-        `data: null` deletes one.
+        index.html and reloads every window. A scene sent without `src` is created under a free
+        name (`pages/slide-N.json`), returned in the answer, and `data: null` deletes one. An
+        image (`__asset`) is saved in assets/, the same file only once.
         """
         try:
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
@@ -450,6 +480,8 @@ class DeckHandler(SimpleHTTPRequestHandler):
                 answer: dict[str, Any] = {}
             elif kind == "__migrate":
                 answer = {"slides": migrate.migrate_project(project)}
+            elif kind == "__asset":
+                answer = {"src": save_asset(project, data.get("name"), data.get("data"))}
             else:
                 scene = data.get("data")
                 if scene is not None and not isinstance(scene, dict):
@@ -462,7 +494,13 @@ class DeckHandler(SimpleHTTPRequestHandler):
                 )
                 write_silently(scene_file(project, src), content)
                 answer = {"src": src}
-        except (ValueError, AttributeError, OSError, migrate.MigrationError) as error:
+        except (
+            ValueError,
+            AttributeError,
+            OSError,
+            migrate.MigrationError,
+            binascii.Error,
+        ) as error:
             send_json(self, {"error": str(error)}, 400)
             return
         send_json(self, answer)
@@ -499,7 +537,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
         if (project := project_folder(self.path, "__bib")) is not None:
             self.bib_post(project)
             return
-        for kind in ("__slides", "__scene", "__migrate"):
+        for kind in ("__slides", "__scene", "__migrate", "__asset"):
             if (project := project_folder(self.path, kind)) is not None:
                 self.slides_post(project, kind)
                 return
