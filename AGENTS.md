@@ -56,7 +56,7 @@ SlideDeck/
   ce qui remplace `section()`. Une présentation plus ancienne qui liste encore ses slides dans
   `index.html` se migre avec `python3 tools/migrate.py <présentation>`. L'utilisateur peut aussi
   réorganiser les slides dans l'éditeur, qui réécrit `slides.json` et crée les nouvelles slides en
-  scènes `pages/slide-N.json` : relire le manifeste avant de le modifier.
+  scènes `pages/slide-N.json`. Relire donc le manifeste avant de le modifier.
 - Fonction utile à une seule présentation : `helpers.js` dans son dossier.
 - Fonction réutilisée par plusieurs présentations : `deck/components.js`.
   Chercher avant de créer, **réutiliser avant de dupliquer**, API courte et explicite.
