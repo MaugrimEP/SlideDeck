@@ -10,6 +10,7 @@
  * Editing slides and their elements comes on top of it.
  */
 import { addStrings, keyLabel, t } from "./i18n.js";
+import { DEFAULT_LAYOUT, LAYOUTS, createSlideOps } from "./editor-slides.js";
 import { currentManifest } from "./manifest.js";
 import { freeze, miniStage } from "./mount.js";
 import { HOME_URL, exported, hasHome, loadStyle, settings, thumbnail } from "./ui.js";
@@ -37,7 +38,12 @@ const ICONS = {
   eyeOff: '<path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/>',
   prev: '<path d="M15 6l-6 6 6 6"/>',
   next: '<path d="M9 6l6 6-6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  caret: '<path d="M8 10l4 4 4-4"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
 };
+const DRAG_THRESHOLD = 6;
+const TOAST_MS = 6000;
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
 addStrings({
@@ -80,6 +86,27 @@ addStrings({
     "ed.elements": "Elements",
     "ed.hidden": "Skipped when presenting",
     "ed.panelClose": "Close the panel",
+    "ed.edit": "Edit",
+    "ed.undo": "Undo",
+    "ed.new": "New slide",
+    "ed.newLayout": "New slide with a layout…",
+    "ed.duplicate": "Duplicate slide",
+    "ed.delete": "Delete slide",
+    "ed.moveUp": "Move slide up",
+    "ed.moveDown": "Move slide down",
+    "ed.layout.title-text": "Title and text",
+    "ed.layout.two-columns": "Two columns",
+    "ed.layout.title": "Title only",
+    "ed.layout.section": "Section header",
+    "ed.layout.blank": "Blank",
+    "ed.migrate": "Allow adding and moving slides…",
+    "ed.migrateConfirm": "The list of slides moves from index.html to a slides.json file, which the editor can change. The presentation then needs this version of SlideDeck to open. Continue?",
+    "ed.toast.added": "Slide added",
+    "ed.toast.duplicated": "Slide duplicated",
+    "ed.toast.deleted": "Slide deleted",
+    "ed.toast.moved": "Slide moved",
+    "ed.toast.undone": "Change undone",
+    "ed.error": "Could not save the change ({error})",
   },
   fr: {
     "ed.file": "Fichier",
@@ -120,6 +147,27 @@ addStrings({
     "ed.elements": "Éléments",
     "ed.hidden": "Passée en présentation",
     "ed.panelClose": "Fermer le panneau",
+    "ed.edit": "Édition",
+    "ed.undo": "Annuler",
+    "ed.new": "Nouvelle slide",
+    "ed.newLayout": "Nouvelle slide avec une mise en page…",
+    "ed.duplicate": "Dupliquer la slide",
+    "ed.delete": "Supprimer la slide",
+    "ed.moveUp": "Monter la slide",
+    "ed.moveDown": "Descendre la slide",
+    "ed.layout.title-text": "Titre et texte",
+    "ed.layout.two-columns": "Deux colonnes",
+    "ed.layout.title": "Titre seul",
+    "ed.layout.section": "Titre de partie",
+    "ed.layout.blank": "Vide",
+    "ed.migrate": "Permettre d'ajouter et de déplacer les slides…",
+    "ed.migrateConfirm": "La liste des slides passe de index.html à un fichier slides.json, que l'éditeur peut modifier. La présentation demande ensuite cette version de SlideDeck pour s'ouvrir. Continuer ?",
+    "ed.toast.added": "Slide ajoutée",
+    "ed.toast.duplicated": "Slide dupliquée",
+    "ed.toast.deleted": "Slide supprimée",
+    "ed.toast.moved": "Slide déplacée",
+    "ed.toast.undone": "Modification annulée",
+    "ed.error": "La modification n'a pas pu être enregistrée ({error})",
   },
 });
 
@@ -142,6 +190,9 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   loadStyle("editor.css");
   const state = { active: remembered(ACTIVE_KEY, false), panel: remembered(PANEL_KEY, false), index: 0, step: 0, steps: 1, menu: null };
   const entries = currentManifest()?.entries ?? [];
+  const ops = createSlideOps();
+  /** The film strip has the keyboard focus (Delete removes the current slide), as in Google Slides. */
+  let filmFocus = false;
 
   const root = document.createElement("div");
   root.className = "ed-root";
@@ -152,7 +203,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         <a class="ed-logo" href="${HOME_URL}" title="${t("ed.home")}">${icon("home")}</a>
         <div class="ed-heading">
           <div class="ed-name">${escape(document.title)}</div>
-          <nav class="ed-menus">${["file", "view", "slide", "tools"].map((id) => `<button class="ed-menu-button" data-menu="${id}">${t(`ed.${id}`)}</button>`).join("")}</nav>
+          <nav class="ed-menus">${["file", "edit", "view", "slide", "tools"].map((id) => `<button class="ed-menu-button" data-menu="${id}">${t(`ed.${id}`)}</button>`).join("")}</nav>
         </div>
         <div class="ed-actions">
           <button class="ed-icon" data-act="presenter" title="${hint("ed.presenter", "presenter")}">${icon("presenter")}</button>
@@ -161,12 +212,12 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         </div>
       </div>
       <div class="ed-toolbar">
-        <button class="ed-tool" data-act="overview" title="${hint("ed.overview", "overview")}">${icon("grid")}</button>
+        <button class="ed-tool" data-act="new" data-op title="${t("ed.new")} (Ctrl + M)">${icon("plus")}</button>
+        <button class="ed-tool ed-caret" data-act="layouts" data-op title="${t("ed.newLayout")}">${icon("caret")}</button>
         <span class="ed-sep"></span>
-        <button class="ed-tool" data-act="pen" data-mode="pen" title="${hint("ed.pen", "pen")}">${icon("pen")}</button>
-        <button class="ed-tool" data-act="laser" data-mode="laser" title="${hint("ed.laser", "laser")}">${icon("laser")}</button>
-        <button class="ed-tool" data-act="edit" data-mode="edit" title="${hint("ed.comments", "edit")}">${icon("comment")}</button>
-        <button class="ed-tool" data-act="bib" title="${hint("ed.bib", "bib")}">${icon("book")}</button>
+        <button class="ed-tool" data-act="undo" title="${t("ed.undo")} (Ctrl + Z)">${icon("undo")}</button>
+        <span class="ed-sep"></span>
+        <button class="ed-tool" data-act="overview" title="${hint("ed.overview", "overview")}">${icon("grid")}</button>
         <span class="ed-spring"></span>
         <button class="ed-tool" data-act="panel" data-mode="panel" title="${t("ed.panel")}">${icon("panel")}</button>
         <button class="ed-tool" data-act="fold" title="${hint("ed.fold", "editor")}">${icon("fold")}</button>
@@ -183,7 +234,8 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       </div>`).join("")}
     </nav>
     <div class="ed-steps"></div>
-    <aside class="ed-panel"></aside>`;
+    <aside class="ed-panel"></aside>
+    <div class="ed-toast" hidden></div>`;
   document.body.appendChild(root);
 
   // Focus mode: a small button appears when the pointer nears the top left corner.
@@ -229,12 +281,15 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
 
   // ---------- menus ----------
 
+  const canEdit = ops.available;
+  const last = () => slides.length - 1;
   const MENUS = {
     file: () => [
       { label: "ed.home", run: () => location.assign(HOME_URL) },
       { label: "ed.export", run: () => openExport() },
       { label: "ed.options", key: "options", run: actions.options },
     ],
+    edit: () => [{ label: "ed.undo", shortcut: "Ctrl+z", run: undo, disabled: !ops.canUndo() }],
     view: () => [
       { label: "ed.focus", key: "editor", run: () => toggle(false) },
       { label: "ed.present", run: present },
@@ -244,12 +299,13 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       { label: "ed.fullscreen", key: "fullscreen", run: actions.fullscreen },
     ],
     slide: () => [
+      ...(canEdit ? [] : [{ label: "ed.migrate", run: migrate }, "-"]),
+      ...slideItems(state.index),
+      "-",
       { label: "ed.prevSlide", run: () => step(-1) },
       { label: "ed.nextSlide", run: () => step(1) },
       { label: "ed.first", key: "first", run: actions.first },
       { label: "ed.last", key: "last", run: actions.last },
-      "-",
-      { label: isHidden(state.index) ? "ed.show" : "ed.hide", run: () => hide(state.index) },
     ],
     tools: () => [
       { label: "ed.pen", key: "pen", run: actions.pen, checked: document.body.classList.contains("ed-mode-pen") },
@@ -257,20 +313,51 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       { label: "ed.comments", key: "edit", run: actions.edit, checked: document.body.classList.contains("reviewing") },
       { label: "ed.bib", key: "bib", run: actions.bib },
     ],
+    // Right click on a thumbnail.
+    context: () => [...(canEdit ? [] : [{ label: "ed.migrate", run: migrate }, "-"]), ...slideItems(state.index)],
   };
+
+  /** Operations on the slide at `i`, shared by the Slide menu and the right click. */
+  function slideItems(i) {
+    return [
+      { label: "ed.new", shortcut: "Ctrl+m", run: () => run(() => ops.add(DEFAULT_LAYOUT, i + 1)), disabled: !canEdit },
+      { label: "ed.newLayout", run: () => openMenu("layouts", root.querySelector(".ed-caret")), disabled: !canEdit },
+      { label: "ed.duplicate", shortcut: "Ctrl+d", run: () => run(() => ops.duplicate(i)), disabled: !canEdit },
+      { label: "ed.delete", shortcut: "Delete", run: () => run(() => ops.remove(i)), disabled: !canEdit || slides.length < 2 },
+      "-",
+      { label: "ed.moveUp", shortcut: "Ctrl+ArrowUp", run: () => run(() => ops.move(i, i - 1)), disabled: !canEdit || i === 0 },
+      { label: "ed.moveDown", shortcut: "Ctrl+ArrowDown", run: () => run(() => ops.move(i, i + 1)), disabled: !canEdit || i === last() },
+      "-",
+      { label: isHidden(i) ? "ed.show" : "ed.hide", run: () => hide(i) },
+    ];
+  }
   let items = [];
 
-  function openMenu(id) {
+  /** Opens a menu under its title, under `anchor` (an element) or at a point (right click). */
+  function openMenu(id, anchor = null) {
     state.menu = id;
     root.querySelectorAll("[data-menu]").forEach((b) => b.classList.toggle("on", b.dataset.menu === id));
     if (!id) return (dropdown.hidden = true);
-    items = MENUS[id]();
-    dropdown.innerHTML = items
-      .map((item, i) => (item === "-" ? '<hr />' : `<button data-item="${i}" class="${item.checked ? "checked" : ""}"><span>${t(item.label)}</span><kbd>${item.key ? keyLabel(settings.shortcuts[item.key]?.[0] ?? "") : ""}</kbd></button>`))
-      .join("");
-    const anchor = root.querySelector(`[data-menu="${id}"]`).getBoundingClientRect();
-    Object.assign(dropdown.style, { left: `${anchor.left}px`, top: `${anchor.bottom + 4}px` });
+    dropdown.classList.toggle("layouts", id === "layouts");
+    if (id === "layouts") {
+      items = ops.layouts.map((layout) => ({ run: () => run(() => ops.add(layout, state.index + 1)) }));
+      dropdown.innerHTML = ops.layouts.map((layout, i) => `<button data-item="${i}" class="ed-layout">${layoutPreview(layout)}<span>${t(`ed.layout.${layout}`)}</span></button>`).join("");
+    } else {
+      items = MENUS[id]();
+      dropdown.innerHTML = items
+        .map((item, i) => {
+          if (item === "-") return "<hr />";
+          const key = item.shortcut ?? (item.key ? settings.shortcuts[item.key]?.[0] : "");
+          return `<button data-item="${i}" class="${item.checked ? "checked" : ""}" ${item.disabled ? "disabled" : ""}><span>${t(item.label)}</span><kbd>${key ? keyLabel(key) : ""}</kbd></button>`;
+        })
+        .join("");
+    }
+    const box = anchor?.getBoundingClientRect?.() ?? (anchor ? { left: anchor.x, bottom: anchor.y } : root.querySelector(`[data-menu="${id}"]`).getBoundingClientRect());
     dropdown.hidden = false;
+    // Kept inside the window.
+    const left = Math.min(box.left, innerWidth - dropdown.offsetWidth - 8);
+    const top = Math.min(box.bottom + 4, innerHeight - dropdown.offsetHeight - 8);
+    Object.assign(dropdown.style, { left: `${Math.max(8, left)}px`, top: `${Math.max(8, top)}px` });
   }
 
   root.addEventListener("click", (event) => {
@@ -279,16 +366,23 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     if (target.dataset.menu) return openMenu(state.menu === target.dataset.menu ? null : target.dataset.menu);
     if (target.dataset.item !== undefined) {
       const item = items[Number(target.dataset.item)];
+      if (item.disabled) return;
       openMenu(null);
       return item.run();
     }
     if (target.dataset.hide !== undefined) return event.stopPropagation(), hide(Number(target.dataset.hide));
-    if (target.dataset.goto !== undefined) return goto(Number(target.dataset.goto), 0);
+    if (target.dataset.goto !== undefined) {
+      if (dragged) return (dragged = false);
+      return goto(Number(target.dataset.goto), 0);
+    }
     if (target.dataset.step !== undefined) return goto(state.index, Number(target.dataset.step));
     const act = target.dataset.act;
     if (act === "present") present();
     else if (act === "panel") setPanel(!state.panel);
     else if (act === "fold") toggle(false);
+    else if (act === "new") canEdit ? run(() => ops.add(DEFAULT_LAYOUT, state.index + 1)) : openMenu("slide");
+    else if (act === "layouts") canEdit ? openMenu(state.menu === "layouts" ? null : "layouts", target) : openMenu("slide");
+    else if (act === "undo") undo();
     else if (act === "prev") goto(state.index, Math.max(0, state.step - 1));
     else if (act === "next") goto(state.index, Math.min(state.steps - 1, state.step + 1));
     else if (act && actions[act]) actions[act]();
@@ -299,12 +393,97 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     if (button && state.menu && state.menu !== button.dataset.menu) openMenu(button.dataset.menu);
   });
   addEventListener("pointerdown", (event) => {
-    if (state.menu && !event.target.closest(".ed-dropdown, [data-menu]")) openMenu(null);
+    if (state.menu && !event.target.closest(".ed-dropdown, [data-menu], .ed-caret")) openMenu(null);
+    filmFocus = Boolean(event.target.closest?.(".ed-film"));
+  });
+  film.addEventListener("contextmenu", (event) => {
+    const frame = event.target.closest(".ed-frame");
+    if (!frame) return;
+    event.preventDefault();
+    const i = Number(frame.dataset.index);
+    if (i !== state.index) goto(i, 0);
+    openMenu("context", { x: event.clientX, y: event.clientY });
+  });
+
+  // ---------- drag and drop in the film strip ----------
+
+  let drag = null;
+  let dragged = false;
+  const marker = document.createElement("div");
+  marker.className = "ed-drop";
+  film.addEventListener("pointerdown", (event) => {
+    const frame = event.target.closest(".ed-frame");
+    if (!frame || event.button !== 0 || !canEdit || event.target.closest(".ed-eye")) return;
+    drag = { from: Number(frame.dataset.index), x: event.clientX, y: event.clientY, on: false, to: null };
+  });
+  addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    if (!drag.on && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_THRESHOLD) return;
+    drag.on = true;
+    document.body.classList.add("ed-dragging");
+    frames[drag.from].classList.add("dragged");
+    // Insertion point: before the first frame whose middle is below the pointer.
+    const box = film.getBoundingClientRect();
+    if (event.clientY < box.top + 40) film.scrollTop -= 12;
+    else if (event.clientY > box.bottom - 40) film.scrollTop += 12;
+    let to = frames.findIndex((frame) => {
+      const rect = frame.getBoundingClientRect();
+      return event.clientY < rect.top + rect.height / 2;
+    });
+    if (to < 0) to = frames.length;
+    drag.to = to;
+    const ref = frames[to] ?? frames.at(-1);
+    const rect = ref.getBoundingClientRect();
+    const y = (to < frames.length ? rect.top - 7 : rect.bottom + 7) - box.top + film.scrollTop;
+    marker.style.top = `${y}px`;
+    if (!marker.isConnected) film.appendChild(marker);
+  });
+  addEventListener("pointerup", () => {
+    if (!drag) return;
+    const { from, to, on } = drag;
+    drag = null;
+    marker.remove();
+    document.body.classList.remove("ed-dragging");
+    frames[from].classList.remove("dragged");
+    if (!on || to === null) return;
+    dragged = true;
+    setTimeout(() => (dragged = false), 0);
+    // Dropping right above or below itself changes nothing.
+    const target = to > from ? to - 1 : to;
+    if (target !== from) run(() => ops.move(from, target));
   });
   // Buttons keep the keyboard on the slide (arrows still navigate after a click).
   root.addEventListener("mousedown", (event) => event.target.closest("button") && event.preventDefault());
 
   // ---------- actions ----------
+
+  /** Runs a slide operation: the page reloads once it is saved, an error is shown in a toast. */
+  async function run(operation) {
+    openMenu(null);
+    document.body.classList.add("ed-saving");
+    try {
+      await operation();
+    } catch (error) {
+      document.body.classList.remove("ed-saving");
+      showToast(t("ed.error", { error: error.message }));
+    }
+  }
+
+  function undo() {
+    if (ops.canUndo()) run(() => ops.undo());
+  }
+
+  function migrate() {
+    if (confirm(t("ed.migrateConfirm"))) run(() => ops.migrate());
+  }
+
+  function showToast(message, withUndo = false) {
+    const toast = root.querySelector(".ed-toast");
+    toast.innerHTML = `<span>${escape(message)}</span>${withUndo ? `<button data-act="undo">${t("ed.undo")}</button>` : ""}`;
+    toast.hidden = false;
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => (toast.hidden = true), TOAST_MS);
+  }
 
   function step(dir) {
     const index = Math.min(Math.max(state.index + dir, 0), slides.length - 1);
@@ -357,6 +536,8 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     root.style.setProperty("--ed-right", `${extraInset()}px`);
     root.style.setProperty("--ed-side", `${extraInset() || (state.panel ? SIZE.panel : 0)}px`);
     root.querySelector('[data-mode="panel"]').classList.toggle("on", state.panel && !extraInset());
+    root.querySelector('[data-act="undo"]').disabled = !ops.canUndo();
+    root.querySelectorAll("[data-op]").forEach((button) => button.classList.toggle("muted", !canEdit));
     if (!state.active) return;
     frames.forEach((frame, i) => frame.classList.toggle("current", i === state.index));
     if (!built.size) frames.forEach((frame) => observer.observe(frame));
@@ -410,6 +591,9 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
 
   refreshHidden();
   render();
+  // The operation that reloaded the page says what it did.
+  const done = ops.takeToast();
+  if (done && state.active) showToast(t(`ed.toast.${done.message}`), done.undo);
 
   return {
     active: () => state.active,
@@ -427,9 +611,25 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       render();
     },
     refreshHidden,
-    /** Escape closes an open menu. Returns true when the key is consumed. */
+    /**
+     * Escape closes an open menu, and the slide operations have the keys of Google Slides.
+     * Returns true when the key is consumed.
+     */
     handleKey(event) {
       if (state.menu && event.key === "Escape") return openMenu(null), true;
+      if (!state.active || event.target.closest?.("input, textarea, select, [contenteditable]")) return false;
+      const ctrl = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      const i = state.index;
+      // The pen and the comments have their own Ctrl+Z.
+      const busy = document.body.classList.contains("ed-mode-pen") || document.body.classList.contains("reviewing");
+      if (ctrl && key === "z" && !event.shiftKey && !busy && ops.canUndo()) return undo(), true;
+      if (!canEdit) return false;
+      if (ctrl && key === "m") return run(() => ops.add(DEFAULT_LAYOUT, i + 1)), true;
+      if (ctrl && key === "d") return run(() => ops.duplicate(i)), true;
+      if (ctrl && event.key === "ArrowUp" && i > 0) return run(() => ops.move(i, i - 1)), true;
+      if (ctrl && event.key === "ArrowDown" && i < last()) return run(() => ops.move(i, i + 1)), true;
+      if ((event.key === "Delete" || event.key === "Backspace") && filmFocus && slides.length > 1) return run(() => ops.remove(i)), true;
       return false;
     },
     /** Pen, laser or comments active: their toolbar button is highlighted. */
@@ -443,6 +643,16 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       layout();
     },
   };
+}
+
+/** Miniature of a layout: its elements as boxes in a 16:9 frame. */
+function layoutPreview(layout) {
+  const boxes = LAYOUTS[layout]({ title: "", text: "", left: "", right: "", section: "" }).map((element) => {
+    const { x, y, w, h } = element.role === "title" ? { x: 160, y: 70, w: 1600, h: 110 } : element;
+    const pct = (value, total) => `${(value / total) * 100}%`;
+    return `<i class="${element.role === "title" ? "title" : ""}" style="left:${pct(x, 1920)};top:${pct(y, 1080)};width:${pct(w, 1920)};height:${pct(h, 1080)}"></i>`;
+  });
+  return `<span class="ed-layout-box">${boxes.join("")}</span>`;
 }
 
 function hint(label, action) {

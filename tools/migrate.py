@@ -262,6 +262,17 @@ def migrate(html: str) -> tuple[str, dict[str, Any]]:
     return html, manifest
 
 
+def migrate_project(project: Path) -> int:
+    """Writes slides.json and the new index.html of a presentation, returns the slide count."""
+    index = project / "index.html"
+    if (project / MANIFEST).exists():
+        raise MigrationError("already migrated")
+    html, manifest = migrate(index.read_text())
+    (project / MANIFEST).write_text(dump(manifest))
+    index.write_text(html)
+    return len(manifest["slides"])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Move the slide order from index.html to slides.json."
@@ -277,18 +288,17 @@ def main() -> None:
             print(f"{path}: already migrated")
             continue
         try:
+            if not args.check:
+                count = migrate_project(project)
+                print(f"{path}: {count} slides moved to {MANIFEST}")
+                continue
             html, manifest = migrate(index.read_text())
         except (OSError, MigrationError) as error:
             print(f"{path}: {error}", file=sys.stderr)
             failed = True
             continue
-        if args.check:
-            print(f"== {path}/{MANIFEST}\n{dump(manifest)}")
-            print(re.search(r'<script type="module">.*?</script>', html, re.S).group(0))
-            continue
-        (project / MANIFEST).write_text(dump(manifest))
-        index.write_text(html)
-        print(f"{path}: {len(manifest['slides'])} slides moved to {MANIFEST}")
+        print(f"== {path}/{MANIFEST}\n{dump(manifest)}")
+        print(re.search(r'<script type="module">.*?</script>', html, re.S).group(0))
     sys.exit(1 if failed else 0)
 
 

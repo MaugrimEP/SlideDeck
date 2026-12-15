@@ -102,6 +102,15 @@ def check_manifest(data: Any) -> dict[str, Any]:
     return data
 
 
+def free_scene(project: Path, prefix: str) -> str:
+    """First unused `pages/<prefix>-N.json` of a presentation."""
+    prefix = re.sub(r"[^\w-]+", "-", prefix).strip("-") or "slide"
+    n = 1
+    while (project / "pages" / f"{prefix}-{n}.json").exists():
+        n += 1
+    return f"pages/{prefix}-{n}.json"
+
+
 def scene_file(project: Path, src: Any) -> Path:
     """Path of a scene of the presentation: a .json file under pages/."""
     if not isinstance(src, str) or not SCENE_PATH.fullmatch(src) or ".." in src.split("/"):
@@ -426,26 +435,37 @@ class DeckHandler(SimpleHTTPRequestHandler):
         send_json(self, {**result, **bib.payload(project)})
 
     def slides_post(self, project: Path, kind: str) -> None:
-        """Visual editor: saves slides.json (`__slides`) or a scene (`__scene`, data null deletes it)."""
+        """Visual editor: slides.json (`__slides`), a scene (`__scene`) or the migration of an
+        older presentation (`__migrate`).
+
+        A new slide order reloads every open window (the presenter view too), while a scene is
+        written silently: the page that changed it already shows it. A scene sent without `src`
+        is created under a free name (`pages/slide-N.json`), returned in the answer, and
+        `data: null` deletes one.
+        """
         try:
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if kind == "__slides":
-                write_silently(project / migrate.MANIFEST, migrate.dump(check_manifest(data)))
+                (project / migrate.MANIFEST).write_text(migrate.dump(check_manifest(data)))
+                answer: dict[str, Any] = {}
+            elif kind == "__migrate":
+                answer = {"slides": migrate.migrate_project(project)}
             else:
                 scene = data.get("data")
                 if scene is not None and not isinstance(scene, dict):
                     raise ValueError("a scene is a JSON object")
+                src = data.get("src") or free_scene(project, str(data.get("prefix") or "slide"))
                 content = (
                     None
                     if scene is None
                     else json.dumps(scene, indent=2, ensure_ascii=False) + "\n"
                 )
-                write_silently(scene_file(project, data.get("src")), content)
-        except (ValueError, AttributeError, OSError) as error:
+                write_silently(scene_file(project, src), content)
+                answer = {"src": src}
+        except (ValueError, AttributeError, OSError, migrate.MigrationError) as error:
             send_json(self, {"error": str(error)}, 400)
             return
-        self.send_response(204)
-        self.end_headers()
+        send_json(self, answer)
 
     def collection_bib_post(self, action: str) -> None:
         """Home page: add, edit or delete references of presentations/references.bib."""
@@ -479,7 +499,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
         if (project := project_folder(self.path, "__bib")) is not None:
             self.bib_post(project)
             return
-        for kind in ("__slides", "__scene"):
+        for kind in ("__slides", "__scene", "__migrate"):
             if (project := project_folder(self.path, kind)) is not None:
                 self.slides_post(project, kind)
                 return

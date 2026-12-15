@@ -25,7 +25,8 @@ SlideDeck/
 │                         # bib.js + bibliography.js (citations, fenêtre b), home-bib.js (vue Bibliographie),
 │                         # ui.css (couleurs de l'interface, mode clair et sombre),
 │                         # manifest.js (lecture de slides.json), scene.js (slides décrites en JSON),
-│                         # editor.* (interface d'édition autour de la scène, touche i)
+│                         # editor.* (interface d'édition autour de la scène, touche i),
+│                         # editor-slides.js (ajouter, dupliquer, supprimer, déplacer des slides)
 ├── tools/                # serve.py (aperçu + accueil), slidedeck (lanceur, --install), tray.py (icône de la barre du haut), library.py (accueil), capture.py (storyboard), review.py (retours), gif.py (export GIF), bib.py (bibliographie), new.py, migrate.py (index.html → slides.json)
 ├── templates/presentation/
 ├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)
@@ -53,7 +54,9 @@ SlideDeck/
   nommé (`"export": "recap"`), une fabrique appelée avec des arguments (`"args": [1]`) ou un
   contexte de pied de page (`"context": { "src": "helpers.js", "export": "where", "args": [1] }`),
   ce qui remplace `section()`. Une présentation plus ancienne qui liste encore ses slides dans
-  `index.html` se migre avec `python3 tools/migrate.py <présentation>`.
+  `index.html` se migre avec `python3 tools/migrate.py <présentation>`. L'utilisateur peut aussi
+  réorganiser les slides dans l'éditeur, qui réécrit `slides.json` et crée les nouvelles slides en
+  scènes `pages/slide-N.json` : relire le manifeste avant de le modifier.
 - Fonction utile à une seule présentation : `helpers.js` dans son dossier.
 - Fonction réutilisée par plusieurs présentations : `deck/components.js`.
   Chercher avant de créer, **réutiliser avant de dupliquer**, API courte et explicite.
