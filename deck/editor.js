@@ -127,6 +127,10 @@ addStrings({
     "ed.insert.image": "Image",
     "ed.insert.formula": "Formula",
     "ed.insert.table": "Table",
+    "ed.group": "Group",
+    "ed.ungroup": "Ungroup",
+    "ed.crop": "Crop the image",
+    "ed.cropReset": "Show the whole image",
     "ed.type.table": "Table",
     "ed.p.table": "Table",
     "ed.p.header": "Header row",
@@ -293,6 +297,10 @@ addStrings({
     "ed.insert.image": "Image",
     "ed.insert.formula": "Formule",
     "ed.insert.table": "Tableau",
+    "ed.group": "Grouper",
+    "ed.ungroup": "Dissocier",
+    "ed.crop": "Recadrer l'image",
+    "ed.cropReset": "Afficher toute l'image",
     "ed.type.table": "Tableau",
     "ed.p.table": "Tableau",
     "ed.p.header": "Ligne d'en-tête",
@@ -725,6 +733,8 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     if (act === "present") present();
     else if (act === "panel") setPanel(!state.panel);
     else if (act === "preview") preview();
+    else if (act === "crop") canvas.startCrop();
+    else if (act === "cropReset") canvas.resetCrop();
     else if (act === "fold") toggle(false);
     else if (act === "undo") undo();
     else if (act === "prev") goto(state.index, Math.max(0, state.step - 1));
@@ -1100,6 +1110,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     if (only("image") && chosen.length === 1) {
       const fit = `<select data-prop="fit">${["contain", "cover"].map((f) => `<option value="${f}" ${(first.fit ?? "contain") === f ? "selected" : ""}>${t(`ed.p.fit.${f}`)}</option>`).join("")}</select>`;
       parts.push(section(t("ed.type.image"), `<div class="ed-row"><label><span>${t("ed.p.fit")}</span>${fit}</label></div>
+        <div class="ed-row"><button class="ed-wide" data-act="crop">${t("ed.crop")}</button>${first.crop ? `<button class="ed-wide" data-act="cropReset">${t("ed.cropReset")}</button>` : ""}</div>
         <label class="ed-field"><span>${t("ed.p.alt")}</span><input type="text" data-prop="alt" value="${escape(first.alt ?? "")}" /></label>`));
     }
     const opacity = Math.round((first.opacity ?? 1) * 100);
@@ -1273,6 +1284,8 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         render();
         return true;
       }
+      // Ctrl+A never selects the text of the page around the slides.
+      if (ctrl && key === "a") return true;
       if (!canEdit) return false;
       if (ctrl && key === "m") return run(() => ops.add(DEFAULT_LAYOUT, i + 1)), true;
       // A slide on the clipboard is pasted after the current one, wherever the focus is.

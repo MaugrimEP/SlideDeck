@@ -124,6 +124,10 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 - Un tableau n'a pas de `w` ni de `h`. `cols` et `rows` donnent la largeur de chaque colonne et
   la hauteur minimale de chaque ligne, `cells[r][c]` le texte de chaque case. La première ligne
   est un en-tête de la couleur `accent` (`blue` par défaut) sauf avec `"header": false`.
+  `cellStyles[r][c]` donne à une case son propre `align` ou `valign`.
+- Une image recadrée porte `crop` (`{ l, t, r, b }`, fractions de l'image coupées de chaque
+  côté), sa boîte `x`, `y`, `w`, `h` étant la partie visible. Des éléments qui partagent la même
+  valeur `group` se sélectionnent et se déplacent ensemble dans l'éditeur.
 - `step` (à partir de 1) donne l'étape d'apparition, `enter` l'effet (`rise`, `fade`, `pop`,
   `slide`, `draw`, `none`) et `exit` l'étape où l'élément disparaît.
 - Les couleurs sont des jetons du thème écrits sans `var()` (`"fill": "blue-fill"`,

@@ -245,9 +245,19 @@ function text(root, element) {
   const node = box(root, element);
   textStyle(node, element);
   valign(node, element);
+  hug(node, element);
   node.innerHTML = valignWrap(element, richText(element.html));
   if (!node.querySelector(".el-content")) node.classList.add("el-content");
   return node;
+}
+
+/**
+ * A left-aligned text without a set height is as wide as its longest line, up to its width
+ * `w` where it wraps: its box fits the words and leaves no empty area to click by mistake.
+ */
+function hug(node, element) {
+  if (element.w === undefined || element.h !== undefined || (element.align ?? "left") !== "left") return;
+  Object.assign(node.style, { width: "fit-content", maxWidth: px(element.w) });
 }
 
 /** Flex alignment needs the content in a single child, which holds the text (`.el-content`). */
@@ -258,6 +268,7 @@ function bullets(root, element) {
   node.className = "bullets el-content";
   Object.assign(node.style, { left: px(element.x), top: px(element.y), width: px(element.w) });
   textStyle(node, element);
+  hug(node, element);
   for (const html of element.items ?? []) {
     const item = document.createElement("li");
     item.innerHTML = richText(html);
@@ -292,6 +303,10 @@ function table(root, element) {
       cell.className = `el-cell${r % 2 ? " odd" : ""}`;
       cell.dataset.r = r;
       cell.dataset.c = c;
+      // A cell may have its own alignment (`cellStyles[r][c]`), over that of the table.
+      const own = element.cellStyles?.[r]?.[c];
+      if (own?.align) cell.style.textAlign = own.align;
+      if (own?.valign) cell.style.justifyContent = { top: "flex-start", middle: "center", bottom: "flex-end" }[own.valign];
       const text = document.createElement("div");
       text.className = "el-cell-text";
       text.innerHTML = richText(element.cells?.[r]?.[c] ?? "");
@@ -311,7 +326,25 @@ function formula(root, element) {
   return node;
 }
 
+/**
+ * Image. `crop` (`{ l, t, r, b }`, fractions of the image cut from each side) shows a part of
+ * it: the box holds that part, the rest of the image overflowing hidden.
+ */
 function image(root, element, base) {
+  const { l = 0, t = 0, r = 0, b = 0 } = element.crop ?? {};
+  if (element.crop && l + r < 1 && t + b < 1) {
+    const node = box(root, element);
+    node.style.overflow = "hidden";
+    const img = document.createElement("img");
+    img.src = new URL(element.src ?? "", base).href;
+    img.alt = element.alt ?? "";
+    img.draggable = false;
+    const w = 1 - l - r;
+    const h = 1 - t - b;
+    Object.assign(img.style, { position: "absolute", maxWidth: "none", left: `${(-l / w) * 100}%`, top: `${(-t / h) * 100}%`, width: `${100 / w}%`, height: `${100 / h}%` });
+    node.appendChild(img);
+    return node;
+  }
   const node = box(root, element, "img");
   node.src = new URL(element.src ?? "", base).href;
   node.alt = element.alt ?? "";

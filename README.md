@@ -205,6 +205,20 @@ to the next cell, and a new row after the last one). The borders between columns
 rows are dragged to resize them, and the frame moves the table. A right click inserts or
 deletes rows and columns, and evens out the widths of the chosen columns or the heights of the
 chosen rows.
+The alignment buttons align the chosen cells (or the cell being written in) on their own, and
+the whole table when no cell is chosen.
+
+**Images** are cropped like in Google Slides. A double-click (or the right-click menu) shows the
+whole image faded around a frame whose dark handles cut it, a drag inside slides the image
+under the frame, and Enter, Esc or a click outside ends it. "Show the whole image" removes the
+crop.
+
+**Groups** (`Ctrl+Alt+G`, or the right-click menu) tie elements together, so that a click
+selects and moves them as one. A second click picks one element of the group, and
+`Ctrl+Alt+Shift+G` undoes the group.
+
+A text box aligned left is only as wide as its text (up to its width, where it wraps), so that
+a click beside the words does not select it.
 
 **Present** goes back to the slide alone, in fullscreen. The interface never shows in the
 presenter view, the thumbnails or an export. It is the shell of the upcoming visual editor.

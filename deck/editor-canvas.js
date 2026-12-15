@@ -63,7 +63,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   layer.className = "ed-canvas";
   stage.appendChild(layer);
   // `cells`: the cells chosen in the selected table, `{ id, r0, c0, r1, c1 }` (anchor and end).
-  const state = { on: false, tool: "select", selection: [], drag: null, hover: null, editing: null, cells: null };
+  // `crop`: the image being cropped, `{ id, before, full }`, `full` being the whole image.
+  const state = { on: false, tool: "select", selection: [], drag: null, hover: null, editing: null, cells: null, crop: null };
   const history = new Map();
   let lastNudge = 0;
   let saveTimer = null;
@@ -231,10 +232,13 @@ export function createCanvas({ stage, slides, entries, current, position, refres
 
   layer.addEventListener("pointerdown", (event) => {
     if (!state.on || event.button === 1) return;
+    // A text selection of the page (Ctrl+A, a drag) goes away like the element selection.
+    if (!state.editing) getSelection()?.removeAllRanges();
     const p = point(event);
+    if (state.crop && cropDown(event, p)) return;
     if (event.button === 2) {
       const element = hit(p);
-      if (element && !state.selection.includes(element.id)) state.selection = [element.id];
+      if (element && !state.selection.includes(element.id)) state.selection = expand([element.id]);
       if (!element) state.selection = [];
       // A right click in a table picks the cell under it, unless it is in the chosen ones.
       if (element?.type === "table") {
@@ -274,11 +278,14 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       return draw();
     }
     if (element) {
-      if (event.shiftKey) state.selection = toggle(state.selection, element.id);
-      else if (!state.selection.includes(element.id)) state.selection = [element.id];
+      // A click on an element of a group already selected picks that element alone (on release).
+      const group = expand([element.id]);
+      const member = group.length > 1 && group.every((id) => state.selection.includes(id)) && state.selection.length === group.length ? element.id : null;
+      if (event.shiftKey) state.selection = state.selection.includes(element.id) ? state.selection.filter((id) => !group.includes(id)) : [...new Set([...state.selection, ...group])];
+      else if (!state.selection.includes(element.id)) state.selection = group;
       const moving = selected();
       state.drag = moving.length
-        ? { kind: "move", start: p, dx: 0, dy: 0, box: union(moving.map(bounds)), boxes: moving.map((e) => [e, bounds(e)]), snapshot: record() }
+        ? { kind: "move", start: p, dx: 0, dy: 0, box: union(moving.map(bounds)), boxes: moving.map((e) => [e, bounds(e)]), snapshot: record(), member: event.shiftKey ? null : member }
         : null;
     } else {
       if (!event.shiftKey) state.selection = [];
@@ -306,12 +313,14 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       return;
     }
     if (drag.kind === "grip") return gripTo(p);
+    if (drag.kind === "crop") return cropTo(p);
+    if (drag.kind === "cropPan") return cropPan(p);
     if (drag.kind === "move") moveTo(p, event.shiftKey);
     else if (drag.kind === "resize") resizeTo(p, event.shiftKey);
     else if (drag.kind === "marquee") {
       drag.end = p;
       const box = rectOf(drag.start, p);
-      const inside = elements().filter((e) => e.id && intersects(bounds(e), box)).map((e) => e.id);
+      const inside = expand(elements().filter((e) => e.id && intersects(bounds(e), box)).map((e) => e.id));
       state.selection = [...new Set([...drag.base, ...inside])];
       draw();
     } else if (drag.kind === "create") {
@@ -325,6 +334,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     if (!state.on || state.tool !== "select") return;
     const element = hit(point(event));
     if (element?.type === "tex") onFormula();
+    else if (element?.type === "image") startCrop(element);
     else if (element?.type === "table") {
       const at = cellAt(element, point(event));
       state.selection = [element.id];
@@ -350,6 +360,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
         const node = nodeOf(element.id);
         if (node) node.style.translate = "";
       }
+      if (!cancel && !drag.dx && !drag.dy && drag.member) state.selection = [drag.member];
       if (cancel || (!drag.dx && !drag.dy)) return draw();
       remember(drag.snapshot);
       for (const [element, box] of drag.boxes) translate(element, box, drag.dx, drag.dy);
@@ -359,6 +370,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       remember(drag.snapshot);
       changed();
     } else if (drag.kind === "create" && !cancel) create(drag);
+    else if (drag.kind === "crop" || drag.kind === "cropPan") draw();
     else draw();
   }
 
@@ -666,12 +678,19 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (["bold", "italic", "underline"].includes(prop)) return document.execCommand(prop), onTool(state.tool);
       if (prop === "color" && words) return paint(value), onTool(state.tool);
     }
+    // In a table, the alignment goes to the cells written in or chosen.
+    if ((prop === "align" || prop === "valign") && cellAlign(prop, value)) return onTool(state.tool);
     const list = editing ? [byId(editing.id)] : selected().filter((element) => TEXT_TYPES.has(element.type) || element.type === "tex");
     if (!list.length) return;
     if (!editing) remember();
     for (const element of list) {
-      if (value === undefined) delete element[prop];
-      else element[prop] = value;
+      const table = element.type === "table" && (prop === "align" || prop === "valign");
+      // A table centres its cells vertically by default: "top" is written out.
+      const v = table && prop === "valign" && value === undefined ? "top" : value;
+      if (v === undefined) delete element[prop];
+      else element[prop] = v;
+      // The whole table aligned: its cells drop their own alignment.
+      if (table) setCellStyle(element, null, prop, undefined);
     }
     if (editing) {
       // The element keeps its editable text: only its style changes.
@@ -743,8 +762,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       italic: writing ? command("italic") : Boolean(element.italic),
       underline: writing ? command("underline") : Boolean(element.underline),
       color: element.color ?? "ink",
-      align: element.align ?? (FLOWING.has(element.type) || element.type === "table" ? "left" : "center"),
-      valign: element.valign ?? (element.type === "table" ? "middle" : "top"),
+      align: cellOwn("align") ?? element.align ?? (FLOWING.has(element.type) || element.type === "table" ? "left" : "center"),
+      valign: cellOwn("valign") ?? element.valign ?? (element.type === "table" ? "middle" : "top"),
     };
   }
 
@@ -996,6 +1015,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
 
   function addRow(element, at) {
     const cells = cellsOf(element);
+    element.cellStyles?.splice(at, 0, element.cols.map(() => null));
     element.rows.splice(at, 0, element.rows[Math.max(0, Math.min(at, element.rows.length - 1))] ?? NEW_TABLE.row);
     cells.splice(at, 0, element.cols.map(() => ""));
   }
@@ -1009,6 +1029,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     const total = element.cols.reduce((a, b) => a + b, 0);
     element.cols.splice(at, 0, element.cols[Math.max(0, Math.min(at, element.cols.length - 1))]);
     for (const row of cells) row.splice(at, 0, "");
+    for (const row of element.cellStyles ?? []) row.splice(at, 0, null);
     const room = NS_STAGE.w - MARGIN - (element.x ?? 0);
     const grown = element.cols.reduce((a, b) => a + b, 0);
     if (grown > room) {
@@ -1036,11 +1057,13 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (r1 - r0 + 1 >= element.rows.length) return removeSelected();
       element.rows.splice(r0, r1 - r0 + 1);
       cells.splice(r0, r1 - r0 + 1);
+      element.cellStyles?.splice(r0, r1 - r0 + 1);
       state.cells = { id: element.id, r0: Math.min(r0, element.rows.length - 1), c0, r1: Math.min(r0, element.rows.length - 1), c1 };
     } else if (what === "deleteCols") {
       if (c1 - c0 + 1 >= element.cols.length) return removeSelected();
       element.cols.splice(c0, c1 - c0 + 1);
       for (const row of cells) row.splice(c0, c1 - c0 + 1);
+      for (const row of element.cellStyles ?? []) row.splice(c0, c1 - c0 + 1);
       state.cells = { id: element.id, r0, c0: Math.min(c0, element.cols.length - 1), r1, c1: Math.min(c0, element.cols.length - 1) };
     } else if (what === "evenCols") {
       const part = element.cols.slice(c0, c1 + 1);
@@ -1118,6 +1141,261 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     ];
   }
 
+  // ---------- alignment of table cells ----------
+
+  /** Cells the alignment goes to: the one written in, or the chosen ones. */
+  function alignedCells() {
+    const editing = state.editing;
+    if (editing?.cell) return { element: byId(editing.id), r0: editing.cell[0], r1: editing.cell[0], c0: editing.cell[1], c1: editing.cell[1] };
+    const target = state.cells && tableTarget();
+    return target && range() ? target : null;
+  }
+
+  /** Alignment of the first cell aligned on its own, if any (the toolbar shows it). */
+  function cellOwn(prop) {
+    const cells = alignedCells();
+    return cells?.element.cellStyles?.[cells.r0]?.[cells.c0]?.[prop];
+  }
+
+  /**
+   * Sets `prop` (align or valign) on the cells `r` of a table, or takes it off every cell
+   * (`r` null, `value` undefined). An empty style is dropped, and so is an empty table of styles.
+   */
+  function setCellStyle(element, r, prop, value) {
+    const rows = element.rows.length;
+    const cols = element.cols.length;
+    const styles = element.cellStyles ?? Array.from({ length: rows }, () => Array(cols).fill(null));
+    const area = r ?? { r0: 0, r1: rows - 1, c0: 0, c1: cols - 1 };
+    for (let i = area.r0; i <= area.r1; i++) {
+      styles[i] ??= Array(cols).fill(null);
+      for (let j = area.c0; j <= area.c1; j++) {
+        const style = { ...(styles[i][j] ?? {}) };
+        if (value === undefined) delete style[prop];
+        else style[prop] = value;
+        styles[i][j] = Object.keys(style).length ? style : null;
+      }
+    }
+    if (styles.some((row) => row?.some(Boolean))) element.cellStyles = styles;
+    else delete element.cellStyles;
+  }
+
+  /** Aligns the cells being written in or chosen. Returns false when no cell is concerned. */
+  function cellAlign(prop, value) {
+    const cells = alignedCells();
+    if (!cells) return false;
+    const { element } = cells;
+    // A table centres its cells vertically by default: "top" must be written out.
+    const v = prop === "valign" && value === undefined ? "top" : value;
+    if (state.editing) {
+      setCellStyle(element, cells, prop, v);
+      const node = state.editing.target.parentElement;
+      if (prop === "align") node.style.textAlign = v;
+      else node.style.justifyContent = { top: "flex-start", middle: "center", bottom: "flex-end" }[v];
+      draw();
+      return true;
+    }
+    remember();
+    setCellStyle(element, cells, prop, v);
+    changed();
+    return true;
+  }
+
+  // ---------- groups ----------
+
+  /** The ids with every element of their groups. */
+  function expand(ids) {
+    const groups = new Set(ids.map((id) => byId(id)?.group).filter(Boolean));
+    if (!groups.size) return ids;
+    return [...new Set([...ids, ...elements().filter((e) => e.id && groups.has(e.group)).map((e) => e.id)])];
+  }
+
+  /** True when the selection is exactly one group. */
+  function isGroup() {
+    const list = selected();
+    return list.length > 1 && Boolean(list[0].group) && list.every((e) => e.group === list[0].group) && expand([list[0].id]).length === list.length;
+  }
+
+  function freshGroup(used = new Set(elements().map((e) => e.group).filter(Boolean))) {
+    let n = 1;
+    while (used.has(`group${n}`)) n++;
+    used.add(`group${n}`);
+    return `group${n}`;
+  }
+
+  /** The selected elements become one group (Ctrl+Alt+G), which a click selects whole. */
+  function group() {
+    if (state.selection.length < 2 || isGroup()) return false;
+    remember();
+    const id = freshGroup();
+    for (const element of selected()) element.group = id;
+    changed();
+    return true;
+  }
+
+  /** The groups of the selected elements are undone (Ctrl+Alt+Shift+G). */
+  function ungroup() {
+    const list = selected().filter((e) => e.group);
+    if (!list.length) return false;
+    remember();
+    for (const element of list) delete element.group;
+    changed();
+    return true;
+  }
+
+  // ---------- cropping an image ----------
+
+  /** The whole image of a cropped one, in stage pixels. */
+  function fullImage(element) {
+    const { l = 0, t = 0, r = 0, b = 0 } = element.crop ?? {};
+    const w = element.w / (1 - l - r);
+    const h = element.h / (1 - t - b);
+    return { x: element.x - l * w, y: element.y - t * h, w, h };
+  }
+
+  /**
+   * Crop mode (double-click on an image, or the right-click menu): the whole image shows
+   * faded, its handles cut it and a drag inside slides it under the frame. Enter, Esc or a click
+   * outside ends it.
+   */
+  function startCrop(element) {
+    if (element?.type !== "image") return false;
+    const node = nodeOf(element.id);
+    const img = node?.tagName === "IMG" ? node : node?.querySelector("img");
+    const before = record();
+    const box = bounds(element);
+    Object.assign(element, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) });
+    // An image not cropped yet is first fitted to its box as it shows.
+    if (!element.crop && img?.naturalWidth) {
+      const ratio = img.naturalWidth / img.naturalHeight;
+      const wide = ratio > element.w / element.h;
+      if (element.fit === "cover") {
+        const cut = wide ? (1 - element.w / (element.h * ratio)) / 2 : (1 - element.h / (element.w / ratio)) / 2;
+        if (cut > 0.001) element.crop = wide ? { l: cut, r: cut } : { t: cut, b: cut };
+      } else if (wide) {
+        const h = element.w / ratio;
+        Object.assign(element, { y: Math.round(element.y + (element.h - h) / 2), h: Math.round(h) });
+      } else {
+        const w = element.h * ratio;
+        Object.assign(element, { x: Math.round(element.x + (element.w - w) / 2), w: Math.round(w) });
+      }
+      delete element.fit;
+    }
+    state.crop = { id: element.id, before, full: fullImage(element), src: img?.currentSrc || img?.src };
+    state.selection = [element.id];
+    redrawElement(element);
+    draw();
+    return true;
+  }
+
+  /** Ends the crop mode, saving the crop when it changed. */
+  function endCrop() {
+    const crop = state.crop;
+    if (!crop) return;
+    state.crop = null;
+    if (JSON.stringify(JSON.parse(crop.before).scene) === JSON.stringify(scene())) return draw();
+    remember(crop.before);
+    changed();
+  }
+
+  /** The whole image again, in the place it had under the crop. */
+  function resetCrop() {
+    const [element] = selected();
+    if (element?.type !== "image" || !element.crop) return false;
+    if (state.crop) state.crop = null;
+    remember();
+    const full = fullImage(element);
+    Object.assign(element, { x: Math.round(full.x), y: Math.round(full.y), w: Math.round(full.w), h: Math.round(full.h) });
+    delete element.crop;
+    changed();
+    return true;
+  }
+
+  /** Writes the box of the cropped image and its crop from the whole image `full`. */
+  function setCrop(element, box, full) {
+    const round = (v) => Math.max(0, Math.round(v * 10000) / 10000);
+    const crop = { l: round((box.x - full.x) / full.w), t: round((box.y - full.y) / full.h), r: round((full.x + full.w - box.x - box.w) / full.w), b: round((full.y + full.h - box.y - box.h) / full.h) };
+    for (const key of Object.keys(crop)) if (!crop[key]) delete crop[key];
+    Object.assign(element, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) });
+    if (Object.keys(crop).length) element.crop = crop;
+    else delete element.crop;
+    redrawElement(element);
+    draw();
+  }
+
+  /** Pointer down in crop mode: a crop handle, a drag inside, or a click outside that ends it. */
+  function cropDown(event, p) {
+    const element = byId(state.crop.id);
+    if (!element) return (state.crop = null), false;
+    const handle = event.target.dataset.crop;
+    if (event.button === 0 && handle) {
+      event.preventDefault();
+      layer.setPointerCapture(event.pointerId);
+      state.drag = { kind: "crop", handle, box: { x: element.x, y: element.y, w: element.w, h: element.h } };
+      return true;
+    }
+    const b = bounds(element);
+    if (event.button === 0 && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+      event.preventDefault();
+      layer.setPointerCapture(event.pointerId);
+      state.drag = { kind: "cropPan", start: p, full: { ...state.crop.full } };
+      return true;
+    }
+    endCrop();
+    return false;
+  }
+
+  /** A crop handle moves a side of the frame, within the whole image. */
+  function cropTo(p) {
+    const element = byId(state.crop.id);
+    const full = state.crop.full;
+    const b = state.drag.box;
+    const h = state.drag.handle;
+    let left = b.x;
+    let top = b.y;
+    let right = b.x + b.w;
+    let bottom = b.y + b.h;
+    if (h.includes("w")) left = Math.max(full.x, Math.min(p.x, right - MIN_SIZE));
+    if (h.includes("e")) right = Math.min(full.x + full.w, Math.max(p.x, left + MIN_SIZE));
+    if (h.includes("n")) top = Math.max(full.y, Math.min(p.y, bottom - MIN_SIZE));
+    if (h.includes("s")) bottom = Math.min(full.y + full.h, Math.max(p.y, top + MIN_SIZE));
+    setCrop(element, { x: left, y: top, w: right - left, h: bottom - top }, full);
+  }
+
+  /** A drag inside slides the image under the frame, which stays covered. */
+  function cropPan(p) {
+    const element = byId(state.crop.id);
+    const start = state.drag.full;
+    const full = { ...start };
+    full.x = Math.min(element.x, Math.max(element.x + element.w - full.w, start.x + p.x - state.drag.start.x));
+    full.y = Math.min(element.y, Math.max(element.y + element.h - full.h, start.y + p.y - state.drag.start.y));
+    state.crop.full = full;
+    setCrop(element, { x: element.x, y: element.y, w: element.w, h: element.h }, full);
+  }
+
+  /** The whole image faded behind, and the handles of the frame. */
+  function drawCrop(element, add) {
+    const full = state.crop.full;
+    const ghost = add("ed-crop-full", full);
+    if (state.crop.src) ghost.style.backgroundImage = `url("${state.crop.src}")`;
+    const b = { x: element.x, y: element.y, w: element.w, h: element.h };
+    add("ed-box", b);
+    for (const handle of HANDLES) {
+      const x = b.x + (handle.includes("w") ? 0 : handle.includes("e") ? b.w : b.w / 2);
+      const y = b.y + (handle.includes("n") ? 0 : handle.includes("s") ? b.h : b.h / 2);
+      add(`ed-handle crop ${handle}`, { x, y, w: 0, h: 0 }).dataset.crop = handle;
+    }
+  }
+
+  /** Right-click items of a selected image. */
+  function imageItems() {
+    const list = selected();
+    if (list.length !== 1 || list[0].type !== "image") return [];
+    return [
+      { label: "ed.crop", run: () => startCrop(list[0]) },
+      { label: "ed.cropReset", run: resetCrop, disabled: !list[0].crop },
+    ];
+  }
+
   // ---------- drawing the layer ----------
 
   function guides(lines) {
@@ -1136,6 +1414,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
 
   /** Selection boxes, handles, hover outline, marquee and the shape being drawn. */
   function draw(offset = { dx: 0, dy: 0 }) {
+    if (state.crop && !(state.selection.length === 1 && state.selection[0] === state.crop.id)) endCrop();
     // The chosen cells belong to the table selected alone, and stay inside it.
     if (state.cells && !(state.selection.length === 1 && state.selection[0] === state.cells.id && byId(state.cells.id))) state.cells = null;
     if (state.cells) {
@@ -1160,14 +1439,15 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       return node;
     };
     const hover = state.hover && !state.selection.includes(state.hover) ? byId(state.hover) : null;
-    if (hover && !state.drag) add("ed-hover", bounds(hover));
+    if (hover && !state.drag) add("ed-hover", union(expand([hover.id]).map(byId).filter(Boolean).map(bounds)));
     const list = selected();
     for (const element of list) {
       const b = bounds(element);
       const box = { ...b, x: b.x + offset.dx, y: b.y + offset.dy };
       if (!isLine(element)) add("ed-box", box);
     }
-    if (list.length === 1 && !(state.drag?.kind === "move")) {
+    if (state.crop && list.length === 1 && list[0].id === state.crop.id) drawCrop(list[0], add);
+    else if (list.length === 1 && !(state.drag?.kind === "move")) {
       const [element] = list;
       if (isLine(element)) {
         for (const [handle, x, y] of [["p1", element.x1, element.y1], ["p2", element.x2, element.y2]]) {
@@ -1260,8 +1540,15 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     remember();
     const here = clip.path === location.pathname && clip.from === entries[position().index].src;
     const shift = here ? 24 : 0;
+    // The pasted elements form groups of their own.
+    const groups = new Map();
+    const used = new Set(elements().map((e) => e.group).filter(Boolean));
     const added = clip.items.map((item) => {
       const element = structuredClone(item);
+      if (element.group) {
+        if (!groups.has(element.group)) groups.set(element.group, freshGroup(used));
+        element.group = groups.get(element.group);
+      }
       element.id = byId(element.id) ? freshId(element.type) : element.id;
       if (isLine(element)) for (const key of ["x1", "y1", "x2", "y2"]) element[key] = (element[key] ?? 0) + shift;
       else if (element.x !== undefined) (element.x += shift), (element.y += shift);
@@ -1321,6 +1608,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     sync(active) {
       const { index } = position();
       if (state.editing && (!active || state.editing.index !== index)) endEdit();
+      if (state.crop && !active) endCrop();
       // Building the slide again (a style change) would end the writing: it is kept as it is.
       if (state.editing) return draw();
       const on = active && editable(index);
@@ -1355,6 +1643,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     insertFormula,
     insertImage,
     insertTable,
+    startCrop: () => selected().length === 1 && startCrop(selected()[0]),
+    resetCrop,
     /** The slides were read again: the selection belonged to the previous slide. */
     rebuild() {
       clearTimeout(saveTimer);
@@ -1368,7 +1658,12 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       const ctrl = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       const has = state.selection.length > 0;
+      if (state.crop) {
+        if (event.key === "Escape" || event.key === "Enter") return endCrop(), true;
+        if (!ctrl) return false;
+      }
       if (state.cells && !ctrl && cellKey(event)) return true;
+      if (ctrl && event.altKey && event.code === "KeyG") return event.shiftKey ? ungroup() : group();
       if (event.key === "Escape") {
         if (state.tool !== "select") return setTool("select"), true;
         if (has) return (state.selection = []), draw(), true;
@@ -1410,6 +1705,10 @@ export function createCanvas({ stage, slides, entries, current, position, refres
         { label: "ed.duplicateEl", shortcut: "Ctrl+d", run: duplicate, disabled: !has },
         { label: "ed.deleteEl", shortcut: "Delete", run: removeSelected, disabled: !has },
         "-",
+        { label: "ed.group", shortcut: "Ctrl+Alt+g", run: group, disabled: state.selection.length < 2 || isGroup() },
+        { label: "ed.ungroup", shortcut: "Ctrl+Alt+Shift+g", run: ungroup, disabled: !selected().some((e) => e.group) },
+        ...imageItems(),
+        "-",
         { label: "ed.front", shortcut: "Ctrl+Shift+ArrowUp", run: () => arrange("front"), disabled: !has },
         { label: "ed.forward", shortcut: "Ctrl+ArrowUp", run: () => arrange("forward"), disabled: !has },
         { label: "ed.backward", shortcut: "Ctrl+ArrowDown", run: () => arrange("backward"), disabled: !has },
@@ -1425,7 +1724,6 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   };
 }
 
-const toggle = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
 function rectOf(a, b) {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };

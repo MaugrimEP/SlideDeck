@@ -695,3 +695,16 @@ body.reviewing .ed-canvas > * { display: none; }
 .ed-grip.row::after { left: 0; right: 0; top: 50%; height: calc(2px * var(--ed-inv)); margin-top: calc(-1px * var(--ed-inv)); }
 .ed-grip:hover::after { opacity: 0.8; }
 .ed-section .ed-sub { margin: 12px 0 6px; color: var(--u-muted); font-size: 12px; }
+
+/* No text selection of the page while editing, except in the text being written. */
+body.ed-on .stage { user-select: none; -webkit-user-select: none; }
+/* An empty text being written keeps a width to click in. */
+.slide [contenteditable="true"] { min-width: 1em; }
+
+/* Crop mode: the whole image faded around the frame, dark handles on the frame. */
+.ed-crop-full {
+  outline: calc(1px * var(--ed-inv)) dashed var(--ed-sel);
+  background-size: 100% 100%;
+  opacity: 0.35;
+}
+.ed-canvas > .ed-handle.crop { background: var(--u-text); border-color: var(--u-bg); }
