@@ -137,7 +137,8 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
   par l'utilisateur. Un agent garde les jetons du thème.
 - Un texte accepte du HTML simple (`<b>`, `<i>`, `<u>`, `<span class="c-blue">` pour une couleur
   du thème, `<span class="fs" style="font-size: 56px">` pour une taille, `f-display` ou `f-serif`
-  pour une police du thème, classes qu'une même balise peut réunir) et des formules `$…$`. Un texte avec
+  pour une police du thème, `nb` ou `ni` pour des mots sortis du gras ou de l'italique de leur boîte,
+  classes qu'une même balise peut réunir) et des formules `$…$`. Un texte avec
   `"role": "title"` prend la place et le style du titre du thème.
 - L'utilisateur modifie aussi les scènes dans l'éditeur (position, taille, nouvelles formes avec
   des `id` comme `rect1`). Relire le fichier avant de le changer et garder les `id` existants.

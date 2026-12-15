@@ -696,10 +696,14 @@ export function createCanvas({ stage, slides, entries, current, position, refres
         getSelection().addRange(editing.range);
       }
       const words = !getSelection().isCollapsed && editing.target.contains(getSelection().anchorNode);
-      if (["bold", "italic", "underline"].includes(prop)) return document.execCommand(prop), onTool(state.tool);
       const flat = (text) => text.replace(/\s+/g, "");
       // All the words chosen: the style goes to the whole text, whose words drop their own.
       const all = words && flat(getSelection().toString()) === flat(editing.target.textContent);
+      if (["bold", "italic", "underline"].includes(prop)) {
+        if (!all) return document.execCommand(prop), onTool(state.tool);
+        value = document.queryCommandState(prop) ? undefined : true;
+        plain(editing.target, prop);
+      }
       if (["color", "size", "font"].includes(prop) && all) editing.target.querySelectorAll("span").forEach((span) => unstyle(span, prop));
       else if (["color", "size", "font"].includes(prop) && words) return styleWords(prop, value), onTool(state.tool);
     }
@@ -757,6 +761,17 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   }
 
   /** Colours the selected words with a theme class (the default ink removes the colour). */
+  /** Takes bold, italic or underline off the words of a text, which then follow their box. */
+  function plain(target, prop) {
+    const tags = { bold: "b, strong", italic: "i, em", underline: "u" }[prop];
+    target.querySelectorAll(tags).forEach((node) => node.replaceWith(...node.childNodes));
+    target.querySelectorAll("span").forEach((span) => {
+      if (prop === "bold") span.classList.remove("nb"), (span.style.fontWeight = "");
+      if (prop === "italic") span.classList.remove("ni"), (span.style.fontStyle = "");
+      if (!span.classList.length && !span.getAttribute("style")?.trim()) span.replaceWith(...span.childNodes);
+    });
+  }
+
   /** Takes a word style (color, size or font) off a span, which goes when it has no other. */
   function unstyle(span, prop) {
     if (prop === "color") {
@@ -1868,6 +1883,8 @@ export function clean(html) {
     span.classList.add(...inner);
     if (only.style.fontSize) span.style.fontSize = only.style.fontSize;
     if (only.style.color) span.style.color = only.style.color;
+    if (only.style.fontWeight) span.style.fontWeight = only.style.fontWeight;
+    if (only.style.fontStyle) span.style.fontStyle = only.style.fontStyle;
     span.replaceChildren(...only.childNodes);
   }
   const walk = (node) => {
@@ -1891,11 +1908,14 @@ export function clean(html) {
       const size = tag === "span" && child.classList.contains("fs") && Math.round(parseFloat(child.style.fontSize));
       const font = tag === "span" && [...child.classList].find((name) => name === "f-display" || name === "f-serif");
       const custom = tag === "span" && !colour && child.classList.contains("cc") && hex(child.style.color);
+      // Words taken out of the bold or italic of their box (the browser writes `font-weight: normal`).
+      const light = tag === "span" && (child.classList.contains("nb") || ["normal", "400"].includes(child.style.fontWeight));
+      const upright = tag === "span" && (child.classList.contains("ni") || child.style.fontStyle === "normal");
       if (tag === "br") out += "<br>";
       else if (tag === "div" || tag === "p" || tag === "li") out += (out && !out.endsWith("<br>") ? "<br>" : "") + inner;
       else if (INLINE[tag]) out += inner ? `<${INLINE[tag]}>${inner}</${INLINE[tag]}>` : "";
-      else if (colour || custom || size > 0 || font) {
-        const classes = [colour, custom && "cc", size > 0 && "fs", font].filter(Boolean).join(" ");
+      else if (colour || custom || size > 0 || font || light || upright) {
+        const classes = [colour, custom && "cc", size > 0 && "fs", font, light && "nb", upright && "ni"].filter(Boolean).join(" ");
         const style = [custom && `color: ${custom}`, size > 0 && `font-size: ${size}px`].filter(Boolean).join("; ");
         out += inner ? `<span class="${classes}"${style ? ` style="${style}"` : ""}>${inner}</span>` : "";
       }

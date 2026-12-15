@@ -316,3 +316,6 @@ body {
 /* Words set in one of the fonts of the theme (visual editor). */
 .f-serif { font-family: var(--serif); }
 .f-display { font-family: var(--display); }
+/* Words out of the bold or italic of their text box (visual editor). */
+.nb { font-weight: normal; }
+.ni { font-style: normal; }
