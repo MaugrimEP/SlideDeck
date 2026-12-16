@@ -59,7 +59,10 @@ export async function fontsReady() {
  */
 export async function startDeck() {
   await loadBibliography();
-  const { slides: allSlides, footer } = await loadManifest();
+  const manifest = await loadManifest();
+  const { footer } = manifest;
+  // Reassigned by rebuild() when the visual editor rewrites slides.json.
+  let allSlides = manifest.slides;
   // HTML export: only the chosen slides are kept, with their original numbers.
   const kept = window.__DECK_EXPORT__?.slides?.filter((n) => n >= 1 && n <= allSlides.length);
   const numbers = kept?.length ? kept : allSlides.map((_, i) => i + 1);
