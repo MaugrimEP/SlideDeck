@@ -592,7 +592,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     return true;
   }
 
-  /** Ends the writing: the text is cleaned and saved, an empty text box is removed. */
+  /** Ends the writing: the text is cleaned and saved, an empty text box is removed (not an empty list). */
   function endEdit({ keepEmpty = false } = {}) {
     const editing = state.editing;
     if (!editing) return;
@@ -613,10 +613,15 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       element.cells[r] ??= [];
       element.cells[r][c] = clean(target.innerHTML);
     } else if (element) {
-      if (element.type === "bullets") element.items = [...target.querySelectorAll(":scope > li")].map((li) => clean(li.innerHTML)).filter(Boolean);
+      if (element.type === "bullets") {
+        // Empty bullets are kept, a list reduced to a single empty bullet is an empty list.
+        const items = [...target.querySelectorAll(":scope > li")].map((li) => clean(li.innerHTML));
+        element.items = items.length === 1 && !items[0] ? [] : items;
+      }
       else element.html = clean(target.innerHTML);
-      const empty = element.type === "bullets" ? !element.items.length : !element.html;
-      if (empty && !keepEmpty && FLOWING.has(element.type) && element.role !== "title") {
+      // An empty text box is removed, an empty list is kept to be filled later.
+      const empty = element.type !== "bullets" && !element.html;
+      if (empty && !keepEmpty && element.type === "text" && element.role !== "title") {
         scene().elements = elements().filter((other) => other !== element);
         state.selection = [];
       } else if (empty && !FLOWING.has(element.type)) delete element.html;
@@ -643,6 +648,11 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       endEdit();
       draw();
     }
+    if ((event.key === "Backspace" || event.key === "Delete") && removeEmptyBullet(event.key === "Delete")) {
+      event.preventDefault();
+      event.stopPropagation();
+      return draw();
+    }
     // In a table, Tab goes to the next cell (a new row after the last one), Shift+Tab back.
     if (event.key === "Tab" && state.editing?.cell && !event.ctrlKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
@@ -655,6 +665,29 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       event.stopPropagation();
       if (!event.shiftKey) document.execCommand("insertText", false, "\u00a0".repeat(4));
     }
+  }
+
+  /**
+   * Backspace or Delete in an empty bullet removes it, which browsers do unreliably after a
+   * first deletion. The caret goes to the end of the bullet before (Backspace, or Delete in the
+   * last one) or to the start of the next (Delete). The last bullet of the list stays.
+   */
+  function removeEmptyBullet(forward) {
+    const selection = getSelection();
+    const target = state.editing?.target;
+    if (target?.tagName !== "UL" || !selection.rangeCount || !selection.isCollapsed) return false;
+    const item = [...target.children].find((li) => li.contains(selection.anchorNode));
+    if (!item || item.textContent.trim() || item.querySelector("img")) return false;
+    if (target.children.length === 1) return true;
+    const next = forward ? (item.nextElementSibling ?? item.previousElementSibling) : (item.previousElementSibling ?? item.nextElementSibling);
+    const atStart = next === item.nextElementSibling;
+    item.remove();
+    const range = document.createRange();
+    range.selectNodeContents(next);
+    range.collapse(atStart);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
   }
 
   /** Pasted text arrives without its formatting. */

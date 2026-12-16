@@ -269,9 +269,16 @@ function bullets(root, element) {
   Object.assign(node.style, { left: px(element.x), top: px(element.y), width: px(element.w) });
   textStyle(node, element);
   hug(node, element);
-  for (const html of element.items ?? []) {
+  // An empty bullet keeps the height of one line and only shows while the editor is on. An
+  // empty list has one, to be selected in the editor.
+  const items = element.items?.length ? element.items : [""];
+  for (const html of items) {
     const item = document.createElement("li");
-    item.innerHTML = richText(html);
+    if (html) item.innerHTML = richText(html);
+    else {
+      item.className = "empty";
+      item.innerHTML = "<br>";
+    }
     node.appendChild(item);
   }
   root.appendChild(node);

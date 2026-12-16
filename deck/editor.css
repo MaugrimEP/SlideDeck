@@ -546,6 +546,7 @@ body.reviewing .ed-canvas > * { display: none; }
   caret-color: var(--ink);
 }
 .slide [contenteditable="true"]:empty::before { content: "\200b"; }
+body.ed-on .bullets li.empty { visibility: visible; opacity: 0.5; }
 
 /* ---------- text formatting bar ---------- */
 

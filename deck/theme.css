@@ -190,6 +190,9 @@ body {
   padding-left: 52px;
 }
 
+/* Empty bullet kept by the editor: an invisible line, shown only while editing. */
+.bullets li.empty { visibility: hidden; }
+
 .bullets li::before {
   content: "";
   position: absolute;
