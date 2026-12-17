@@ -119,7 +119,10 @@ async function embedManifest(page, warnings) {
     ...modules.map((src, i) => `import * as m${i} from ${JSON.stringify(`./${src}`)};`),
     `window.__DECK_MODULES__ = { ${modules.map((src, i) => `${JSON.stringify(src)}: m${i}`).join(", ")} };`,
   ].join("\n");
-  page.querySelector('script[type="module"]')?.before(script) ?? page.body.appendChild(script);
+  // before() returns undefined, so it cannot be chained with ??: the script must stay first.
+  const first = page.querySelector('script[type="module"]');
+  if (first) first.before(script);
+  else page.body.appendChild(script);
   return { manifest: loaded.manifest, scenes };
 }
 
