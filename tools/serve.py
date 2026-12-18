@@ -22,6 +22,7 @@ from urllib.error import URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 from urllib.request import urlopen
 
+import agent
 import bib
 import library
 import new
@@ -375,6 +376,8 @@ class DeckHandler(SimpleHTTPRequestHandler):
             send_feedback(self, target)
         elif send_bib(self, self.path):
             pass
+        elif (project := project_folder(self.path, "__agents")) is not None:
+            send_json(self, agent.jobs(project))
         elif (project := project_folder(self.path, "__thumb")) is not None:
             self.thumb_get(project)
         elif "/__export/" in self.path:
@@ -507,6 +510,28 @@ class DeckHandler(SimpleHTTPRequestHandler):
             return
         send_json(self, answer)
 
+    def same_origin(self) -> bool:
+        """Requests from another site (a web page posting to localhost) are refused."""
+        origin = self.headers.get("Origin")
+        return origin is None or urlsplit(origin).netloc == self.headers.get("Host")
+
+    def agent_post(self, project: Path, action: str) -> None:
+        """Edit mode: sends a feedback item to the configured agent, replies, stops (agent.py)."""
+        actions = {
+            "send": agent.send,
+            "reply": agent.reply,
+            "stop": agent.stop,
+            "forget": agent.forget,
+        }
+        if action not in actions or not self.same_origin():
+            self.send_error(403 if action in actions else 404)
+            return
+        try:
+            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            send_json(self, actions[action](project, data))
+        except (ValueError, KeyError, OSError) as error:
+            send_json(self, {"error": str(error)}, 400)
+
     def collection_bib_post(self, action: str) -> None:
         """Home page: add, edit or delete references of presentations/references.bib."""
         try:
@@ -539,6 +564,10 @@ class DeckHandler(SimpleHTTPRequestHandler):
         if (project := project_folder(self.path, "__bib")) is not None:
             self.bib_post(project)
             return
+        for action in ("send", "reply", "stop", "forget"):
+            if (project := project_folder(self.path, f"__agents/{action}")) is not None:
+                self.agent_post(project, action)
+                return
         for kind in ("__slides", "__scene", "__asset"):
             if (project := project_folder(self.path, kind)) is not None:
                 self.slides_post(project, kind)
@@ -617,7 +646,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
             pass
 
     def log_message(self, format: str, *args: object) -> None:
-        quiet = ("/__reload", "/__export/status", "/__version")
+        quiet = ("/__reload", "/__export/status", "/__version", "/__agents")
         if not any(path in str(args[0]) for path in quiet):
             super().log_message(format, *args)
 

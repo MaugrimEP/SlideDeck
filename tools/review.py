@@ -40,6 +40,32 @@ def describe(target: dict) -> str:
     return f"`{name}`{text} @ ({x}, {y}, {w}×{h})"
 
 
+def handled(project: Path) -> set[str]:
+    """Jobs whose agent finished (tools/agent.py): their feedback items are already fixed."""
+    done = set()
+    for file in (project / ".inspection" / "agents").glob("*.json"):
+        try:
+            job = json.loads(file.read_text())
+        except ValueError:
+            continue
+        if job.get("status") == "done":
+            done.add(job.get("id"))
+    return done
+
+
+def open_items(data: dict, done: set[str]) -> None:
+    """Drops in place the items and notes an agent handled, then the slides left empty."""
+    for key, slide in list(data.get("slides", {}).items()):
+        if slide.get("agent") in done:
+            slide["note"] = ""
+        for step, items in list(slide["steps"].items()):
+            slide["steps"][step] = [i for i in items if i.get("agent") not in done]
+            if not slide["steps"][step]:
+                del slide["steps"][step]
+        if not slide["steps"] and not slide.get("note", "").strip():
+            del data["slides"][key]
+
+
 def shoot(project: Path, wanted: list[tuple[int, int]], output: Path) -> dict:
     """Captures every requested step with its annotations and returns the actual step counts."""
     server = serve()
@@ -83,6 +109,7 @@ def main() -> None:
         return
 
     data = json.loads(source.read_text())
+    open_items(data, handled(project))
     slides = sorted(((int(k), v) for k, v in data.get("slides", {}).items()), key=lambda s: s[0])
     output = project / ".inspection" / "review"
     shutil.rmtree(output, ignore_errors=True)

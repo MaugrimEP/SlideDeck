@@ -2,6 +2,10 @@
  * Edit mode (`e` key): circle things with a marker, drop notes and write a general note
  * per slide. Feedback is saved to `feedback.json` next to `index.html` (through
  * tools/serve.py), then read by tools/review.py.
+ *
+ * Each annotation, and the slide note, can be sent to the agent configured in agent.json
+ * (tools/agent.py). The panel follows its output and lets the user reply. An item whose
+ * agent is done leaves the slide and sinks to the "Done" group, until the user replies.
  */
 import { keyLabel, t } from "./i18n.js";
 import { exported, loadStyle, settings } from "./ui.js";
@@ -13,6 +17,9 @@ const MIN_STEP = 4;
 const MAX_TARGETS = 6;
 const TOOLS = { p: "pen", n: "note", x: "erase" };
 const ACTIVE_KEY = "deck-review-active";
+const AGENT_POLL = 1500;
+const AGENT_LOG = 60;
+const CHOICE_KEY = "deck-agent-choice";
 
 export function createReview(stage, { names, goto, onLayout, onChange = () => {} }) {
   const url = new URL("__feedback", location.href);
@@ -22,6 +29,15 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   let history = [];
   let saveTimer = null;
   let live = null;
+  const agentUrl = (action = "") => new URL(`__agents${action ? `/${action}` : ""}`, location.href);
+  const agents = { available: false, list: [], default: "", jobs: new Map(), signature: "" };
+  // Last agent, and model and effort per agent, picked under an item (kept in this browser).
+  let choice = { agent: "", models: {}, efforts: {} };
+  try {
+    choice = { ...choice, ...JSON.parse(localStorage.getItem(CHOICE_KEY) || "{}") };
+  } catch {}
+  let opened = null;
+  const drafts = {};
 
   loadStyle("review.css");
 
@@ -79,7 +95,8 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
 
   function remove(i) {
     snapshot();
-    items().splice(i, 1);
+    const [gone] = items().splice(i, 1);
+    if (gone?.agent) post("forget", { id: gone.agent });
     save();
     render();
   }
@@ -227,10 +244,10 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     const slide = entry();
     if (slide && state.active) {
       for (const [key, list] of Object.entries(slide.steps)) {
-        if (Number(key) - 1 < state.step) list.forEach((a, i) => drawItem(a, `${key}.${i + 1}`, -1));
+        if (Number(key) - 1 < state.step) list.forEach((a, i) => handled(a) || drawItem(a, `${key}.${i + 1}`, -1));
       }
     }
-    items().forEach((a, i) => drawItem(a, String(i + 1), i));
+    items().forEach((a, i) => handled(a) || drawItem(a, String(i + 1), i));
   }
 
   function drawItem(annotation, text, index) {
@@ -304,9 +321,14 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
       </div>
       <label for="rv-note">${t("review.slideNote")}</label>
       <textarea id="rv-note" class="rv-note" rows="4" placeholder="${t("review.slideNotePlaceholder")}"></textarea>
+      <div class="rv-note-agent"></div>
       <label>${t("review.items")}</label>
       <ol class="rv-list"></ol>
       <p class="rv-empty">${t("review.empty")}</p>
+      <label class="rv-done-label">${t("review.doneItems")}</label>
+      <ol class="rv-list rv-done"></ol>
+      <label class="rv-agents-label">${t("review.agents")}<button data-action="clear-done">${t("review.agent.clearDone")}</button></label>
+      <div class="rv-agents"></div>
       <label>${t("review.index")}</label>
       <div class="rv-index"></div>
       <footer>
@@ -322,9 +344,18 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
       if (button.dataset.tool) setTool(button.dataset.tool);
       else if (button.dataset.action === "undo") undo();
       else if (button.dataset.action === "close") toggle(false);
+      else if (button.dataset.action === "clear-done") dismiss([...agents.jobs.values()].filter((j) => j.status === "done").map((j) => j.id));
+      else if (button.dataset.forget) dismiss([button.dataset.forget]);
       else if (button.dataset.remove) remove(Number(button.dataset.remove));
+      else if (button.dataset.send !== undefined) sendItem(button.dataset.send);
+      else if (button.dataset.open) {
+        opened = opened === button.dataset.open ? null : button.dataset.open;
+        renderPanel();
+      } else if (button.dataset.reply) replyTo(button.dataset.reply);
+      else if (button.dataset.stop) post("stop", { id: button.dataset.stop }).then(pollAgents);
       else if (button.dataset.goto) {
         const [slide, step] = button.dataset.goto.split(".").map(Number);
+        if (button.dataset.job) opened = button.dataset.job;
         goto(slide - 1, step - 1);
       }
     });
@@ -332,15 +363,21 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
       if (event.target.matches("input, textarea")) snapshot();
     });
     node.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target.dataset.draft) return replyTo(event.target.dataset.draft);
       if (event.key === "Escape" || (event.key === "Enter" && event.target.matches("input"))) event.target.blur();
+    });
+    node.addEventListener("change", (event) => {
+      if (event.target.dataset.pick) pick(event.target.dataset.pick, event.target.value);
     });
     node.addEventListener("input", (event) => {
       const target = event.target;
+      if (target.dataset.draft) return void (drafts[target.dataset.draft] = target.value);
       if (target.matches(".rv-note")) entry(true).note = target.value;
       else if (target.dataset.item !== undefined) items()[Number(target.dataset.item)].note = target.value;
       else return;
       save();
       renderIndex();
+      if (target.matches(".rv-note")) renderNoteAgent();
     });
     return node;
   }
@@ -353,26 +390,237 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     panel.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === state.tool));
     const note = panel.querySelector(".rv-note");
     if (document.activeElement !== note) note.value = entry()?.note ?? "";
-    const list = items();
-    panel.querySelector(".rv-list").innerHTML = list
-      .map((a, i) => `<li><span class="rv-num">${i + 1}</span><input data-item="${i}" value="${escape(a.note)}" placeholder="${t("review.problem", { kind: a.kind === "stroke" ? t("review.circled") : t("review.note") })}" /><button data-remove="${i}" title="${t("review.delete")}">×</button></li>`)
-      .join("");
+    const focused = document.activeElement?.dataset?.draft ?? document.activeElement?.dataset?.item;
+    const list = items().map((a, i) => [a, i]);
+    const row = ([a, i]) => {
+      const kind = a.kind === "stroke" ? t("review.circled") : t("review.note");
+      return `<li><div class="rv-row"><span class="rv-num">${i + 1}</span><input data-item="${i}" value="${escape(a.note)}" placeholder="${t("review.problem", { kind })}" /><button data-remove="${i}" title="${t("review.delete")}">×</button></div>${sendRow(a, String(i))}${agentBlock(a.agent)}</li>`;
+    };
+    const open = list.filter(([a]) => !handled(a));
+    const done = list.filter(([a]) => handled(a));
+    panel.querySelector(".rv-list:not(.rv-done)").innerHTML = open.map(row).join("");
+    panel.querySelector(".rv-done").innerHTML = done.map(row).join("");
+    panel.querySelector(".rv-done").hidden = panel.querySelector(".rv-done-label").hidden = !done.length;
     panel.querySelector(".rv-empty").hidden = list.length > 0;
+    renderNoteAgent();
+    panel.querySelectorAll(".rv-log").forEach((log) => (log.scrollTop = log.scrollHeight));
+    if (focused !== undefined) panel.querySelector(`[data-draft="${focused}"], [data-item="${focused}"]`)?.focus();
     renderIndex();
+    renderAgents();
   }
+
+  // ---------- agents (tools/agent.py) ----------
+
+  /** Send button and agent of the slide note, shown once the note has text. */
+  function renderNoteAgent() {
+    const slide = entry();
+    const node = panel.querySelector(".rv-note-agent");
+    const html = slide?.note?.trim() || slide?.agent ? `${sendRow(slide, "note")}${agentBlock(slide.agent)}` : "";
+    if (node.innerHTML !== html) node.innerHTML = html;
+  }
+
+  const jobOf = (holder) => (holder?.agent ? agents.jobs.get(holder.agent) : undefined);
+  /** The agent finished this item: it leaves the slide and sinks to the "Done" group. */
+  const handled = (holder) => jobOf(holder)?.status === "done";
+
+  /** Agent chosen in the selectors, with its model and effort ("" = the agent's default). */
+  function picked() {
+    const agent = agents.list.find((a) => a.id === choice.agent) ?? agents.list.find((a) => a.id === agents.default) ?? agents.list[0];
+    if (!agent) return null;
+    const model = agent.models.includes(choice.models[agent.id]) ? choice.models[agent.id] : "";
+    const effort = agent.efforts.includes(choice.efforts[agent.id]) ? choice.efforts[agent.id] : "";
+    return { agent, model, effort };
+  }
+
+  /** Agent, model and effort selectors with the Send button, under an item not sent yet. */
+  function sendRow(holder, key) {
+    const pick = picked();
+    if (!agents.available || !pick || holder?.agent) return "";
+    const options = (values, current, none) =>
+      [`<option value="">${none}</option>`, ...values.map((v) => `<option value="${escape(v)}"${v === current ? " selected" : ""}>${escape(v)}</option>`)].join("");
+    const agent = `<select data-pick="agent" title="${t("review.agent.which")}">${agents.list.map((a) => `<option value="${a.id}"${a.id === pick.agent.id ? " selected" : ""}>${escape(a.label)}</option>`).join("")}</select>`;
+    const model = pick.agent.models.length ? `<select data-pick="model" title="${t("review.agent.model")}">${options(pick.agent.models, pick.model, t("review.agent.defaultModel"))}</select>` : "";
+    const effort = pick.agent.efforts.length ? `<select data-pick="effort" title="${t("review.agent.effort")}">${options(pick.agent.efforts, pick.effort, t("review.agent.defaultEffort"))}</select>` : "";
+    return `<div class="rv-row rv-send-row">${agent}${model}${effort}<button class="rv-send" data-send="${key}" title="${t("review.send")}">${t("review.sendShort")}</button></div>`;
+  }
+
+  function pick(kind, value) {
+    const current = picked();
+    if (kind === "agent") choice.agent = value;
+    else if (current) choice[kind === "model" ? "models" : "efforts"][current.agent.id] = value;
+    try {
+      localStorage.setItem(CHOICE_KEY, JSON.stringify(choice));
+    } catch {}
+    // Every item offers the same choice, and another agent has other models.
+    renderPanel();
+  }
+
+  /** "claude · opus · high", shown next to the status of a job. */
+  function jobTag(job) {
+    const label = agents.list.find((a) => a.id === job.agent)?.label ?? job.agent ?? "";
+    return [label, job.model, job.effort].filter(Boolean).join(" · ");
+  }
+
+  function statusLabel(job) {
+    return t(`review.agent.${job.status}`) ?? job.status;
+  }
+
+  function agentBlock(id) {
+    const job = id && agents.jobs.get(id);
+    if (!id) return "";
+    if (!job) return `<div class="rv-agent"><span class="rv-pill">${t("review.agent.unknown")}</span></div>`;
+    const isOpen = opened === id;
+    const log = isOpen ? `<div class="rv-log">${logHtml(job)}</div>` : "";
+    const running = job.status === "running";
+    const reply = isOpen
+      ? `<div class="rv-row rv-reply">${running ? `<button data-stop="${id}">${t("review.agent.stopIt")}</button>` : `<input data-draft="${id}" value="${escape(drafts[id] ?? "")}" placeholder="${t("review.agent.reply")}" /><button data-reply="${id}">${t("review.sendShort")}</button>`}</div>`
+      : "";
+    const dismiss = running ? "" : `<button class="rv-pill" data-forget="${id}" title="${t("review.agent.dismiss")}">${t("review.agent.dismissShort")}</button>`;
+    return `<div class="rv-agent" data-job="${id}"><div class="rv-row"><button class="rv-pill ${job.status}" data-open="${id}">${statusLabel(job)} <span>${isOpen ? "▾" : "▸"}</span></button>${dismiss}<small class="rv-tag">${escape(jobTag(job))}</small></div>${log}${reply}</div>`;
+  }
+
+  function logHtml(job) {
+    return job.log
+      .slice(-AGENT_LOG)
+      .map((e) => `<div class="rv-msg ${e.role}">${escape(e.text)}</div>`)
+      .join("");
+  }
+
+  function renderAgents() {
+    const order = { running: 0, failed: 1, stopped: 1, done: 2 };
+    const jobs = [...agents.jobs.values()].sort((a, b) => order[a.status] - order[b.status] || b.updated - a.updated);
+    const node = panel.querySelector(".rv-agents");
+    node.hidden = panel.querySelector(".rv-agents-label").hidden = !jobs.length;
+    node.innerHTML = jobs
+      .map((j) => {
+        const where = `${j.item.slide}.${j.item.kind === "slide" ? 1 : j.item.step}`;
+        const dismiss = j.status === "running" ? "" : `<button data-forget="${j.id}" title="${t("review.agent.dismiss")}">×</button>`;
+        return `<div class="rv-row"><button class="rv-job ${j.status}" data-goto="${where}" data-job="${j.id}" title="${escape(j.item.comment ?? "")}"><span class="rv-dot"></span>S${j.item.slide}·${j.item.step}<em title="${escape(jobTag(j))}">${escape(j.item.comment ?? "")}</em></button>${dismiss}</div>`;
+      })
+      .join("");
+    panel.querySelector("[data-action='clear-done']").hidden = !jobs.some((j) => j.status === "done");
+  }
+
+  /**
+   * Dismisses finished jobs: each one disappears with the annotation or the slide note it
+   * was sent for, which counts as handled.
+   */
+  async function dismiss(ids) {
+    const gone = new Set(ids);
+    snapshot();
+    for (const slide of Object.values(data.slides)) {
+      if (gone.has(slide.agent)) {
+        slide.note = "";
+        delete slide.agent;
+      }
+      for (const [step, list] of Object.entries(slide.steps)) slide.steps[step] = list.filter((a) => !gone.has(a.agent));
+    }
+    for (const id of gone) agents.jobs.delete(id);
+    if (gone.has(opened)) opened = null;
+    save();
+    render();
+    await Promise.all([...gone].map((id) => post("forget", { id }).catch(() => {})));
+  }
+
+  async function post(action, body) {
+    const response = await fetch(agentUrl(action), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok || answer.error) throw new Error(answer.error || response.statusText);
+    return answer;
+  }
+
+  /** Sends an annotation (its index) or the slide note ("note") to the agent. */
+  async function sendItem(key) {
+    const slide = entry(true);
+    const holder = key === "note" ? slide : items()[Number(key)];
+    if (!holder || holder.agent) return;
+    const item = { slide: state.index + 1, step: state.step + 1, name: names[state.index] || "" };
+    if (key === "note") Object.assign(item, { kind: "slide", comment: slide.note });
+    else Object.assign(item, { kind: holder.kind, comment: holder.note, box: holder.box, at: holder.at, targets: holder.targets });
+    const pick = picked();
+    try {
+      const job = await post("send", { item, agent: pick?.agent.id, model: pick?.model, effort: pick?.effort });
+      agents.jobs.set(job.id, job);
+      holder.agent = job.id;
+      opened = job.id;
+      save();
+      render();
+    } catch (error) {
+      setStatus(String(error.message), true);
+    }
+  }
+
+  /** A reply resumes the agent: a done item comes back to the top. */
+  async function replyTo(id) {
+    const message = (drafts[id] ?? "").trim();
+    if (!message) return;
+    try {
+      agents.jobs.set(id, await post("reply", { id, message }));
+      delete drafts[id];
+      opened = id;
+      render();
+      onChange();
+    } catch (error) {
+      setStatus(String(error.message), true);
+    }
+  }
+
+  async function pollAgents() {
+    if (exported() || !location.protocol.startsWith("http")) return;
+    try {
+      const response = await fetch(agentUrl(), { cache: "no-store" });
+      if (!response.ok) return;
+      const answer = await response.json();
+      agents.available = answer.available;
+      agents.list = answer.agents ?? [];
+      agents.default = answer.default ?? "";
+      agents.jobs = new Map(answer.jobs.map((j) => [j.id, j]));
+    } catch {
+      return;
+    }
+    // The models of an agent can arrive later (agy lists them in the background).
+    const offer = agents.list.map((a) => `${a.id}:${a.models.length}`);
+    const signature = [agents.available, ...offer, ...[...agents.jobs.values()].map((j) => `${j.id}:${j.status}`)].join();
+    if (signature !== agents.signature) {
+      // A status changed: items move between groups and leave or come back on the slide.
+      agents.signature = signature;
+      onChange();
+      return render();
+    }
+    // Same statuses: only the open conversation grows, the inputs keep their focus.
+    const job = opened && agents.jobs.get(opened);
+    const log = job && panel.querySelector(`.rv-agent[data-job="${opened}"] .rv-log`);
+    if (log) {
+      const bottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+      log.innerHTML = logHtml(job);
+      if (bottom) log.scrollTop = log.scrollHeight;
+    }
+  }
+
+  setInterval(() => {
+    if (state.active) pollAgents();
+  }, AGENT_POLL);
 
   function renderIndex() {
     const chips = Object.entries(data.slides)
-      .filter(([, s]) => s.note.trim() || Object.values(s.steps).some((l) => l.length))
+      .filter(([key]) => countOf(key))
       .sort(([a], [b]) => a - b)
       .map(([key, s]) => {
-        const steps = Object.keys(s.steps).filter((k) => s.steps[k].length).map(Number).sort((a, b) => a - b);
-        const count = steps.reduce((n, k) => n + s.steps[k].length, 0) + (s.note.trim() ? 1 : 0);
+        const steps = Object.keys(s.steps).filter((k) => s.steps[k].some((a) => !handled(a))).map(Number).sort((a, b) => a - b);
+        const count = countOf(key);
         const here = Number(key) === state.index + 1 ? " here" : "";
         const title = t("review.count", { n: count });
         return `<button class="rv-chip${here}" data-goto="${key}.${steps[0] ?? 1}" title="${title}">Slide ${key}<small>${count}</small></button>`;
       });
     panel.querySelector(".rv-index").innerHTML = chips.join("") || `<span class="rv-none">${t("review.none")}</span>`;
+  }
+
+  /** Feedback items of a slide still waiting for a fix (an agent's done items do not count). */
+  function countOf(key) {
+    const slide = data.slides[key];
+    if (!slide) return 0;
+    const open = (list) => list.filter((a) => !handled(a)).length;
+    return Object.values(slide.steps).reduce((sum, list) => sum + open(list), 0) + (slide.note?.trim() && !handled(slide) ? 1 : 0);
   }
 
   function setStatus(text, warn = false) {
@@ -392,11 +640,12 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
       on ? sessionStorage.setItem(ACTIVE_KEY, "1") : sessionStorage.removeItem(ACTIVE_KEY);
     } catch {}
     if (on && saveTimer === null) await load();
+    if (on) await pollAgents();
     render();
     onLayout();
   }
 
-  const ready = load().then(() => {
+  const ready = Promise.all([load(), pollAgents()]).then(() => {
     onChange();
     let resume = false;
     try {
@@ -456,12 +705,8 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
         renderLayer();
       },
       data: () => data,
-      /** Annotations and note of a slide, for the badge of the editor's film strip. */
-      count(index) {
-        const slide = data.slides[String(index + 1)];
-        if (!slide) return 0;
-        return Object.values(slide.steps).reduce((sum, list) => sum + list.length, 0) + (slide.note?.trim() ? 1 : 0);
-      },
+      /** Open annotations and note of a slide, for the badge of the editor's film strip. */
+      count: (index) => countOf(String(index + 1)),
     },
   };
 }
