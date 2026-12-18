@@ -18,7 +18,8 @@ const WIDTH_KEY = "deck-review-width";
 const SAVE_DELAY = 300;
 const MIN_STEP = 4;
 const MAX_TARGETS = 6;
-const TOOLS = { p: "pen", r: "rect", n: "note", x: "erase" };
+const TOOLS = { v: "select", p: "pen", r: "rect", n: "note", x: "erase" };
+const MAX_QUOTE = 300;
 const ACTIVE_KEY = "deck-review-active";
 const AGENT_POLL = 1500;
 const AGENT_LOG = 60;
@@ -323,6 +324,26 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   layer.addEventListener("pointerup", endStroke);
   layer.addEventListener("pointercancel", endStroke);
 
+  // The select tool lets the mouse through to the slide (the layer ignores it): text selected
+  // there becomes an annotation framing it, which quotes the words for the agent.
+  let lastQuote = "";
+  addEventListener("pointerup", () => {
+    if (!state.active || state.tool !== "select") return;
+    const selection = getSelection();
+    const quote = selection.toString().replace(/\s+/g, " ").trim();
+    const slide = currentSlide();
+    if (!quote || !selection.rangeCount || !slide?.contains(selection.anchorNode)) return;
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    const [x1, y1] = toStage(rect.left, rect.top).map((v) => Math.round(v) - 6);
+    const [x2, y2] = toStage(rect.right, rect.bottom).map((v) => Math.round(v) + 6);
+    const key = `${quote}@${x1},${y1}`;
+    if (key === lastQuote) return;
+    lastQuote = key;
+    const box = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    const points = rectPoints([x1, y1], [x2, y2]);
+    add({ kind: "stroke", quote: quote.slice(0, MAX_QUOTE), points: points.map((p) => p.join(",")).join(" "), box: [box.x, box.y, box.w, box.h], note: "", targets: boxTargets(box) });
+  });
+
   // ---------- panel ----------
 
   /** Clamps and applies the panel width (the stage shrinks to make room). */
@@ -464,7 +485,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     const focused = document.activeElement?.dataset?.draft ?? document.activeElement?.dataset?.item;
     const list = items().map((a, i) => [a, i]);
     const row = ([a, i]) => {
-      const kind = a.kind === "stroke" ? t("review.circled") : t("review.note");
+      const kind = a.quote ? t("review.selected") : a.kind === "stroke" ? t("review.circled") : t("review.note");
       return `<li><div class="rv-row"><span class="rv-num">${i + 1}</span><input data-item="${i}" value="${escape(a.note)}" placeholder="${t("review.problem", { kind })}" /><button data-remove="${i}" title="${t("review.delete")}">×</button></div>${sendRow(a, String(i))}${agentBlock(a.agent)}</li>`;
     };
     const open = list.filter(([a]) => !handled(a));
@@ -607,7 +628,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     if (!holder || holder.agent) return;
     const item = { slide: state.index + 1, step: state.step + 1, name: names[state.index] || "" };
     if (key === "note") Object.assign(item, { kind: "slide", comment: slide.note });
-    else Object.assign(item, { kind: holder.kind, comment: holder.note, box: holder.box, at: holder.at, targets: holder.targets });
+    else Object.assign(item, { kind: holder.kind, comment: holder.note, quote: holder.quote, box: holder.box, at: holder.at, targets: holder.targets });
     const pick = picked();
     try {
       const job = await post("send", { item, agent: pick?.agent.id, model: pick?.model, effort: pick?.effort });
@@ -702,6 +723,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
 
   function setTool(tool) {
     state.tool = tool;
+    lastQuote = "";
     render();
   }
 

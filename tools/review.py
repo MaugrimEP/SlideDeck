@@ -142,6 +142,8 @@ def main() -> None:
                 if item["kind"] == "stroke":
                     x, y, w, h = item["box"]
                     where = f"area ({x}, {y}, {w}×{h})"
+                    if item.get("quote"):
+                        where = f'selected text "{item["quote"]}", {where}'
                 else:
                     where = f"point ({item['at'][0]}, {item['at'][1]})"
                 lines.append(
