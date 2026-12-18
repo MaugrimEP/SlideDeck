@@ -13,8 +13,8 @@ SlideDeck is designed to be written with a coding agent (Claude Code, Codex…),
    ```bash
    .venv/bin/python tools/capture.py presentations/2026/my_talk [--slide N] [--frames 2]
    ```
-3. **You give feedback on the slides.** Press `e`, circle (`p`) or frame (`r`) and comment,
-   then tell the agent *"read my feedback"*.
+3. **You give feedback on the slides.** Press `e`, select text (`v`), circle (`p`) or frame (`r`), and
+   comment, then tell the agent *"read my feedback"*.
 4. **You cite a work.** Copy `cite("key")` from the `b` window and write *"add
    cite("kipf2017") after the definition on slide 3"*, in the chat or in an edit-mode note.
 

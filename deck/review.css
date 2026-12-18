@@ -24,6 +24,8 @@
 .review-layer.editing[data-tool="rect"] { cursor: crosshair; }
 .review-layer.editing[data-tool="note"] { cursor: copy; }
 .review-layer.editing[data-tool="erase"] { cursor: not-allowed; }
+/* The mouse goes through to the slide, to select its text. */
+.review-layer.editing[data-tool="select"] { pointer-events: none; }
 
 .rv-ink {
   fill: none;

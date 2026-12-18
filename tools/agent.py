@@ -190,7 +190,9 @@ def describe_target(target: dict[str, Any]) -> str:
 
 def build_prompt(project: Path, item: dict[str, Any], others: list[dict[str, Any]]) -> str:
     targets = item.get("targets") or []
-    if item.get("kind") == "stroke":
+    if item.get("quote"):
+        where = f'the selected text "{item["quote"]}" (area {item.get("box")})'
+    elif item.get("kind") == "stroke":
         where = f"a circled area {item.get('box')}"
     elif item.get("kind") == "note":
         where = f"the point {item.get('at')}"
