@@ -27,6 +27,7 @@ undoes the changes one after the other, even after a reload of the page.
   shapes, texts, formulas and images over it, in a **layer** saved next to it
   (`pages/<name>-overlay-N.json`, named by the `overlay` field of its entry in `slides.json`).
   The elements of the layer appear within the steps of the code without changing their timing.
+  A drag that starts on the text drawn by the code selects that text, to copy it with Ctrl+C.
 
 ## Slides
 

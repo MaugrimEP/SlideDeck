@@ -697,6 +697,8 @@ body.ed-on .bullets li.empty { visibility: visible; opacity: 0.5; }
 
 /* No text selection of the page while editing, except in the text being written. */
 body.ed-on .stage { user-select: none; -webkit-user-select: none; }
+/* A drag from a text drawn by the slide's code selects it (deck/editor-canvas.js). */
+body.ed-on.ed-text-select .stage { user-select: text; -webkit-user-select: text; }
 /* An empty text being written keeps a width to click in. */
 .slide [contenteditable="true"] { min-width: 1em; }
 
