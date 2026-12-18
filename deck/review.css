@@ -66,7 +66,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 380px;
+  width: var(--review-panel-w, 380px);
   box-sizing: border-box;
   padding: 16px 18px;
   overflow-y: auto;
@@ -79,6 +79,23 @@
 }
 
 body.reviewing .review-panel { display: flex !important; }
+
+/* Drag handle over the left border of the panel. */
+.review-grip {
+  display: none;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--review-panel-w, 380px) - 4px);
+  width: 8px;
+  z-index: 51;
+  cursor: col-resize;
+  touch-action: none;
+}
+body.reviewing .review-grip { display: block; }
+.review-grip:hover,
+body.review-resizing .review-grip { background: var(--review-soft); }
+body.review-resizing { cursor: col-resize; user-select: none; }
 
 .review-panel header {
   display: flex;

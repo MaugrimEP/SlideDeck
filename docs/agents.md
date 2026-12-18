@@ -26,6 +26,8 @@ Circle what is wrong, drop numbered notes, write a general note per slide. Feedb
 `<presentation>/feedback.json` with the circled elements (tag, text, LaTeX, position), so that
 the agent finds the code to change. `tools/review.py` turns it into a summary and one annotated
 capture per step. In the editor, these comments show as badges on the film strip.
+Drag the left edge of the panel to widen or narrow it (the slide shrinks to make room), and
+double-click that edge to restore the default width. The browser remembers the width.
 
 ### Sending feedback straight to an agent
 
