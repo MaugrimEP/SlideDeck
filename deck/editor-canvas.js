@@ -236,6 +236,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
     if (!state.on || event.button === 1) return;
     // A text selection of the page (Ctrl+A, a drag) goes away like the element selection.
     if (!state.editing) getSelection()?.removeAllRanges();
+    document.body.classList.remove("ed-text-select");
     const p = point(event);
     if (state.crop && cropDown(event, p)) return;
     if (event.button === 2) {
@@ -293,12 +294,53 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       state.drag = moving.length
         ? { kind: "move", start: p, dx: 0, dy: 0, box: union(moving.map(bounds)), boxes: moving.map((e) => [e, bounds(e)]), snapshot: record(), member: event.shiftKey ? null : member, write }
         : null;
+    } else if (!event.shiftKey && event.button === 0 && (state.drag = textDrag(event))) {
+      // A drag from the text drawn by the slide's code (not an element) selects it, to copy it.
+      state.selection = [];
     } else {
       if (!event.shiftKey) state.selection = [];
       state.drag = { kind: "marquee", start: p, end: p, base: [...state.selection] };
     }
     draw();
   });
+
+  /** Text position under the pointer, seen through the editor's layer, or null off a text. */
+  function caretAt(x, y) {
+    layer.style.pointerEvents = "none";
+    let caret = null;
+    try {
+      if (document.caretPositionFromPoint) {
+        const position = document.caretPositionFromPoint(x, y);
+        if (position) caret = { node: position.offsetNode, offset: position.offset };
+      } else {
+        const range = document.caretRangeFromPoint?.(x, y);
+        if (range) caret = { node: range.startContainer, offset: range.startOffset };
+      }
+    } finally {
+      layer.style.pointerEvents = "";
+    }
+    return caret?.node?.nodeType === Node.TEXT_NODE && stage.contains(caret.node) ? caret : null;
+  }
+
+  /** Text position under the pointer when it is on the lines of a text of the slide. */
+  function textUnder(event) {
+    const caret = caretAt(event.clientX, event.clientY);
+    if (!caret) return null;
+    // The nearest text is found even far from it: the pointer must be on its lines.
+    const range = document.createRange();
+    range.selectNodeContents(caret.node);
+    const on = [...range.getClientRects()].some((r) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom);
+    return on ? caret : null;
+  }
+
+  /** Starts a text selection when the press falls on a text of the slide, else returns null. */
+  function textDrag(event) {
+    const caret = textUnder(event);
+    if (!caret) return null;
+    document.body.classList.add("ed-text-select");
+    getSelection().collapse(caret.node, caret.offset);
+    return { kind: "text", anchor: caret };
+  }
 
   layer.addEventListener("pointermove", (event) => {
     if (!state.on) return;
@@ -310,7 +352,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       const alone = Boolean(element) && state.selection.length === 1 && state.selection[0] === element.id;
       const inTable = element?.type === "table" && alone && !onFrame(element, p);
       const onText = element && writesOnClick(element, p, alone);
-      layer.style.cursor = state.tool !== "select" ? "crosshair" : inTable ? "cell" : onText ? "text" : element ? "move" : "default";
+      const onSlideText = !element && state.tool === "select" && textUnder(event);
+      layer.style.cursor = state.tool !== "select" ? "crosshair" : inTable ? "cell" : onText || onSlideText ? "text" : element ? "move" : "default";
       return;
     }
     if (drag.kind === "cells") {
@@ -318,6 +361,11 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       if (!element) return;
       const at = cellAt(element, p);
       if (at.r !== state.cells.r1 || at.c !== state.cells.c1) Object.assign(state.cells, { r1: at.r, c1: at.c }), draw();
+      return;
+    }
+    if (drag.kind === "text") {
+      const caret = caretAt(event.clientX, event.clientY);
+      if (caret) getSelection().setBaseAndExtent(drag.anchor.node, drag.anchor.offset, caret.node, caret.offset);
       return;
     }
     if (drag.kind === "grip") return gripTo(p);
