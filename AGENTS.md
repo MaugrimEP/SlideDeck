@@ -214,6 +214,10 @@ notes ponctuelles, note générale par slide. Tout est dans `<présentation>/fee
    les éléments visés (balise, classe, texte ou LaTeX, boîte) pour retrouver le code.
    Le nom de la fonction de slide (`plan()`) indique le fichier dans `pages/`.
 3. Traiter **tous** les retours, recapturer les slides touchées avec `capture.py`.
+   Un retour envoyé depuis le panneau (bouton Envoyer, `tools/agent.py`) arrive seul dans
+   le prompt. Ne traiter que celui-là, relire chaque fichier juste avant de le modifier
+   (d'autres agents travaillent en parallèle), sans lancer `--clear` ni modifier
+   `feedback.json`.
 4. Archiver avant de modifier les slides : `tools/review.py … --clear` (la page rechargée
    repart alors de retours vides). Résumer à l'utilisateur ce qui a été fait pour chaque
    retour, et ce qui ne l'a pas été.

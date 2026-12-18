@@ -27,6 +27,61 @@ Circle what is wrong, drop numbered notes, write a general note per slide. Feedb
 the agent finds the code to change. `tools/review.py` turns it into a summary and one annotated
 capture per step. In the editor, these comments show as badges on the film strip.
 
+### Sending feedback straight to an agent
+
+Each annotation, and the general note of a slide, has a **Send** button. It starts an agent
+on that one item, and the panel follows its work. A pill shows
+whether it is working, done or failed, and opening it shows the conversation, where you can
+reply or stop the agent. Several agents can run at once. Each one is told which items the
+others are fixing, so that it re-reads files before editing them.
+
+When an agent finishes, its item leaves the slide and sinks to **Done by an agent**. Replying
+brings it back to the top. `tools/review.py` skips these items too. The **Agents** list at the
+bottom of the panel shows every job of the presentation, from the running ones to the done ones.
+**Dismiss** (or × in that list, or **Clear done** for all finished jobs) removes a job together
+with the annotation or note it was sent for.
+
+Under each item, pick the agent, its model and its effort, then **Send**. Each job keeps its
+own choice, so two items can be fixed at the same time by different agents or models. The
+panel remembers the last choice in the browser. Claude Code (`claude`) and Antigravity (`agy`)
+are built in, and an agent whose program is not installed is not offered. agy's models come
+from `agy models`.
+
+`agent.json` at the root of the repository (ignored by Git) overrides this, key by key. For
+instance, to start with agy, shorten Claude's model list and add an agent of your own:
+
+```json
+{
+  "default": "agy",
+  "agents": {
+    "claude": { "models": ["opus", "sonnet"] },
+    "mine": { "label": "My agent", "command": "my-agent --print {prompt}" }
+  }
+}
+```
+
+An agent has these keys. Only `command` is needed for a new one.
+
+- `command` runs from the repository root and gets the prompt on its standard input, or in
+  place of `{prompt}` if the command contains it.
+- `resume` (`"--resume {session}"`) is added for a reply once the agent has printed a session
+  id, which the stream-json output of Claude Code and agy both do. Without one, a reply
+  restarts the command with the first request and the new message.
+- `model` (`"--model {model}"`) and `effort` (`"--effort {effort}"`) are added with the value
+  chosen in the panel, among `models` (or the first column of `models_command`'s output) and
+  `efforts`. "Default" adds nothing.
+- `label` is the name shown in the panel, and `"agents": { "agy": null }` hides an agent.
+
+The top-level `prompt` replaces the request sent to every agent. Its placeholders are
+`{presentation}`, `{slide}`, `{name}`, `{step}`, `{kind}`, `{comment}`, `{where}`, `{targets}`
+(circled elements) and `{others}` (items other agents are working on).
+
+- With their default modes (`acceptEdits`, `accept-edits`), the agents may edit files but not
+  run commands, and so cannot capture their slide. Add the permissions you trust to `command`
+  (`--allowedTools` for Claude Code).
+- The file is read on each send, so no restart is needed. Jobs are saved in
+  `<presentation>/.inspection/agents/`. A job still running when the server stops is marked as stopped.
+
 ## Command-line tools
 
 | Command | What it does |
