@@ -12,6 +12,9 @@ import { exported, loadStyle, settings } from "./ui.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const PANEL_WIDTH = 380;
+const PANEL_MIN = 300;
+const PANEL_MAX = 0.7; // fraction of the window width
+const WIDTH_KEY = "deck-review-width";
 const SAVE_DELAY = 300;
 const MIN_STEP = 4;
 const MAX_TARGETS = 6;
@@ -38,6 +41,10 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   } catch {}
   let opened = null;
   const drafts = {};
+  let panelWidth = PANEL_WIDTH;
+  try {
+    panelWidth = Number(localStorage.getItem(WIDTH_KEY)) || PANEL_WIDTH;
+  } catch {}
 
   loadStyle("review.css");
 
@@ -45,6 +52,9 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   stage.appendChild(layer);
   const panel = buildPanel();
   document.body.appendChild(panel);
+  const grip = buildGrip();
+  document.body.appendChild(grip);
+  applyWidth(panelWidth);
 
   // ---------- data ----------
 
@@ -306,6 +316,59 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   layer.addEventListener("pointercancel", endStroke);
 
   // ---------- panel ----------
+
+  /** Clamps and applies the panel width (the stage shrinks to make room). */
+  function applyWidth(width) {
+    panelWidth = Math.round(Math.max(PANEL_MIN, Math.min(width, innerWidth * PANEL_MAX)));
+    document.documentElement.style.setProperty("--review-panel-w", `${panelWidth}px`);
+  }
+
+  /** Handle on the left edge of the panel: drag to resize, double-click to reset. */
+  function buildGrip() {
+    const node = document.createElement("div");
+    node.className = "review-grip";
+    node.title = t("review.resize");
+    let frame = 0;
+    const relayout = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => state.active && onLayout());
+    };
+    const store = () => {
+      try {
+        localStorage.setItem(WIDTH_KEY, String(panelWidth));
+      } catch {}
+    };
+    node.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      node.setPointerCapture(event.pointerId);
+      const startX = event.clientX;
+      const startWidth = panelWidth;
+      document.body.classList.add("review-resizing");
+      const move = (e) => {
+        applyWidth(startWidth + startX - e.clientX);
+        relayout();
+      };
+      const end = () => {
+        node.removeEventListener("pointermove", move);
+        node.removeEventListener("pointerup", end);
+        node.removeEventListener("pointercancel", end);
+        document.body.classList.remove("review-resizing");
+        store();
+      };
+      node.addEventListener("pointermove", move);
+      node.addEventListener("pointerup", end);
+      node.addEventListener("pointercancel", end);
+    });
+    node.addEventListener("dblclick", () => {
+      applyWidth(PANEL_WIDTH);
+      store();
+      relayout();
+    });
+    // A narrower window may leave the panel too wide.
+    addEventListener("resize", () => applyWidth(panelWidth));
+    return node;
+  }
 
   function buildPanel() {
     const node = document.createElement("aside");
@@ -659,7 +722,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     toggle: (on) => toggle(on),
     active: () => state.active,
     /** Width reserved for the panel, removed from the stage area. */
-    inset: () => (state.active ? PANEL_WIDTH : 0),
+    inset: () => (state.active ? panelWidth : 0),
     update(index, step, steps) {
       Object.assign(state, { index, step, steps });
       live = null;

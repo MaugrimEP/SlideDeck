@@ -117,6 +117,7 @@ const STRINGS = {
     "opt.languageNote": "Only the tool's interface changes.",
     // edit mode
     "review.title": "Edit mode",
+    "review.resize": "Drag to resize the panel, double-click to reset",
     "review.pen": "Marker",
     "review.note": "Note",
     "review.erase": "Eraser",
@@ -336,6 +337,7 @@ const STRINGS = {
     "opt.language": "Langue de l'interface",
     "opt.languageNote": "Seule l'interface de l'outil change.",
     "review.title": "Mode Édition",
+    "review.resize": "Glisser pour redimensionner le volet, double-clic pour revenir à la largeur initiale",
     "review.pen": "Feutre",
     "review.note": "Note",
     "review.erase": "Gomme",
