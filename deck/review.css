@@ -20,7 +20,8 @@
 
 .review-layer.on { display: block; }
 .review-layer.editing { pointer-events: auto; touch-action: none; }
-.review-layer.editing[data-tool="pen"] { cursor: crosshair; }
+.review-layer.editing[data-tool="pen"],
+.review-layer.editing[data-tool="rect"] { cursor: crosshair; }
 .review-layer.editing[data-tool="note"] { cursor: copy; }
 .review-layer.editing[data-tool="erase"] { cursor: not-allowed; }
 

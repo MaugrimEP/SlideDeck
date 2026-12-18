@@ -18,7 +18,7 @@ const WIDTH_KEY = "deck-review-width";
 const SAVE_DELAY = 300;
 const MIN_STEP = 4;
 const MAX_TARGETS = 6;
-const TOOLS = { p: "pen", n: "note", x: "erase" };
+const TOOLS = { p: "pen", r: "rect", n: "note", x: "erase" };
 const ACTIVE_KEY = "deck-review-active";
 const AGENT_POLL = 1500;
 const AGENT_LOG = 60;
@@ -285,6 +285,10 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     if (state.tool === "pen") {
       layer.setPointerCapture(event.pointerId);
       live = { points: [point], path: svgNode("path", { class: "rv-ink", d: pathData([point]) }, layer) };
+    } else if (state.tool === "rect") {
+      // A rectangle is saved as a closed stroke: tools/review.py and the agents read it as one.
+      layer.setPointerCapture(event.pointerId);
+      live = { start: point, points: [point], path: svgNode("path", { class: "rv-ink", d: pathData([point]) }, layer) };
     } else if (state.tool === "note") {
       add({ kind: "note", at: point.map(Math.round), note: "", targets: pointTargets(event.clientX, event.clientY) });
     } else {
@@ -296,6 +300,10 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   layer.addEventListener("pointermove", (event) => {
     if (!live) return;
     const point = toStage(event.clientX, event.clientY);
+    if (live.start) {
+      live.points = rectPoints(live.start, point);
+      return live.path.setAttribute("d", pathData(live.points));
+    }
     const last = live.points.at(-1);
     if (Math.hypot(point[0] - last[0], point[1] - last[1]) < MIN_STEP) return;
     live.points.push(point);
@@ -784,6 +792,11 @@ function svgNode(tag, attrs, parent) {
 /** Strokes are stored as a compact string "x,y x,y …". */
 function parsePoints(text) {
   return text.split(" ").map((pair) => pair.split(",").map(Number));
+}
+
+/** Corners of the rectangle spanned by two points, closed on the first one. */
+function rectPoints([x1, y1], [x2, y2]) {
+  return [[x1, y1], [x2, y1], [x2, y2], [x1, y2], [x1, y1]];
 }
 
 function pathData(points) {
