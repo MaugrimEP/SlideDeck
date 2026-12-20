@@ -184,6 +184,20 @@ def test_folder_view_tiles_and_recursive_search(page: Page, sandbox: Sandbox) ->
     page.errors.check()
 
 
+def test_side_bar_lists_folders_with_subfolders_first(page: Page, sandbox: Sandbox) -> None:
+    make(sandbox, 2059, "Order", "order_card")
+    for folder in ("Order/alpha", "Order/Gamma", "Order/zeta/In", "Order/Beta/In"):
+        sandbox.post("__library/folder-new", {"folder": folder})
+    home(page, sandbox)
+    page.click(".hm-twisty[data-toggle='Order']")
+    page.wait_for_selector(".hm-twisty.open[data-toggle='Order']")
+    rows = page.locator(".hm-frow[data-drop^='Order/']").evaluate_all(
+        "rows => rows.map(r => r.dataset.drop)"
+    )
+    assert rows == ["Order/Beta", "Order/zeta", "Order/alpha", "Order/Gamma"]
+    page.errors.check()
+
+
 def test_tags_combine_within_a_folder(page: Page, sandbox: Sandbox) -> None:
     both, one, two = make(sandbox, 2054, "Tagged", "tag_both", "tag_one", "tag_two")
     (outside,) = make(sandbox, 2054, "", "tag_outside")

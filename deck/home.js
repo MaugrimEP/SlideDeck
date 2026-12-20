@@ -372,7 +372,14 @@ setLibrary.changes = 0;
 const parentOf = (folder) => folder.split("/").slice(0, -1).join("/");
 const nameOf = (folder) => folder.split("/").at(-1);
 const within = (folder, ancestor) => folder === ancestor || folder.startsWith(`${ancestor}/`);
-const childrenOf = (folder) => state.folders.filter((f) => parentOf(f) === folder && f !== "");
+const hasChildren = (folder) => state.folders.some((f) => f !== folder && parentOf(f) === folder);
+/** Direct subfolders, those that hold subfolders first (they carry a twisty), each group by name. */
+const childrenOf = (folder) =>
+  state.folders
+    .filter((f) => parentOf(f) === folder && f !== "")
+    .map((f) => [f, hasChildren(f)])
+    .sort(([a, x], [b, y]) => y - x || nameOf(a).localeCompare(nameOf(b), lang()))
+    .map(([f]) => f);
 /** Readable name of a folder: "Teaching › M1", or "Unfiled" for the top level. */
 const folderLabel = (folder) => (folder ? folder.split("/").join(" › ") : t("home.unfiled"));
 const quoted = (folder) => (lang() === "fr" ? `« ${folderLabel(folder)} »` : `“${folderLabel(folder)}”`);
