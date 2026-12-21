@@ -13,7 +13,7 @@ python3 -m venv .venv
 python3 tools/serve.py                            # → http://localhost:8000/
 ```
 
-The server shows the home page, reloads the slides when a file changes and saves what the
+The server shows the home page, updates the open slides when a file changes and saves what the
 editor, the notes and the feedback write. `python3 tools/serve.py presentations/2026/my_talk`
 opens a presentation directly.
 

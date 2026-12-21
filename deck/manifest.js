@@ -27,6 +27,8 @@ import { overlaid, sceneSlide } from "./scene.js";
 
 export const MANIFEST = "slides.json";
 let loaded = null;
+/** Version of the slide modules: a browser never reads the same module address twice. */
+let revision = 0;
 
 /** The manifest the deck was started from: `{ manifest, entries, base }`. */
 export function currentManifest() {
@@ -43,9 +45,12 @@ export const sceneName = (src) => src.split("/").pop().replace(/\.json$/, "");
 
 /**
  * Reads the manifest and loads every slide. A slide that fails to load is replaced with an
- * error slide, so that the rest of the deck stays usable (and editable).
+ * error slide, so that the rest of the deck stays usable (and editable). `fresh` reads the
+ * modules again too, after a change on disk (tools/serve.py passes the version on to the
+ * modules they import).
  */
-export async function loadManifest(base = location.href) {
+export async function loadManifest(base = location.href, { fresh = false } = {}) {
+  if (fresh) revision += 1;
   const manifest = window.__DECK_MANIFEST__ ?? (await fetchJson(new URL(MANIFEST, base)));
   const entries = (manifest.slides ?? []).map(normalize);
   const cache = new Map();
@@ -88,7 +93,10 @@ async function contextOf(context, load) {
 const call = (value, { args }) => (Array.isArray(args) ? value(...args) : value);
 
 async function loadModule(src, base) {
-  return window.__DECK_MODULES__?.[src] ?? import(new URL(src, base).href);
+  if (window.__DECK_MODULES__?.[src]) return window.__DECK_MODULES__[src];
+  const url = new URL(src, base);
+  if (revision) url.searchParams.set("v", revision);
+  return import(url.href);
 }
 
 async function loadScene(src, base) {
@@ -102,7 +110,7 @@ async function fetchJson(url) {
 }
 
 /** Stand-in for a slide that failed to load: the file and the error, in red. */
-function errorSlide(src, error) {
+export function errorSlide(src, error) {
   const slide = (root) => {
     const node = document.createElement("div");
     node.className = "abs";
@@ -111,6 +119,7 @@ function errorSlide(src, error) {
     root.appendChild(node);
     return gsap.timeline();
   };
+  slide.failed = true;
   slide.slideName = src ? src.split("/").pop().replace(/\.\w+$/, "") : "error";
   return slide;
 }

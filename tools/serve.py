@@ -19,7 +19,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 from urllib.request import urlopen
 
 import agent
@@ -39,16 +39,21 @@ VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
 JOBS: dict[str, dict[str, Any]] = {}
 # Files written by the server itself (references.bib from the `b` window, slides.json and
 # scenes from the editor): mtime after the write → mtime before it. The watcher keeps seeing
-# the old date, so these saves do not reload the page that made them.
+# the old date, so these saves do not update the page that made them.
 SELF_WRITES: dict[Path, tuple[float, float]] = {}
+# Relative import of a module, whose path gets the version of the module that imports it.
+RELATIVE_IMPORT = re.compile(
+    r"""(^[ \t]*(?:import|export|\})[^"'\n]*|\bimport\(\s*)(["'])(\.{1,2}/[^"'?\n]+\.js)\2""",
+    re.MULTILINE,
+)
 SCENE_PATH = re.compile(r"pages/[\w.-]+(?:/[\w.-]+)*\.json")
 
 
-def latest_change(folders: list[Path], files: tuple[Path, ...] = ()) -> float:
-    """Date of the latest change among the watched files.
+def watched_dates(folders: list[Path], files: tuple[Path, ...] = ()) -> dict[Path, float]:
+    """Date of the last change of each watched file.
 
     Edit-mode feedback, notes, library details and hidden folders (.inspection…) are
-    ignored: saving them must not reload the page. `files` are watched too (the shared
+    ignored: saving them must not update the page. `files` are watched too (the shared
     bibliography). A file the server wrote itself counts with its date before that write.
     """
     watched = [
@@ -59,16 +64,25 @@ def latest_change(folders: list[Path], files: tuple[Path, ...] = ()) -> float:
         and p.name not in (FEEDBACK, NOTES, library.META)
         and not any(part.startswith(".") for part in p.relative_to(f).parts)
     ]
-    dates = []
-    for file in watched + [f for f in files if f.exists()]:
-        date = file.stat().st_mtime
+    dates = {}
+    for file in watched + list(files):
+        try:
+            date = file.stat().st_mtime
+        except FileNotFoundError:  # deleted meanwhile, or no bibliography yet
+            continue
         written, before = SELF_WRITES.get(file, (None, 0.0))
-        dates.append(before if date == written else date)
-    return max(dates, default=0.0)
+        dates[file] = before if date == written else date
+    return dates
+
+
+def address(file: Path) -> str:
+    """Address of a watched file on the server (its name alone when it is outside the repository)."""
+    inside = file.is_relative_to(ROOT)
+    return quote(f"/{file.relative_to(ROOT).as_posix() if inside else file.name}")
 
 
 def write_silently(target: Path, content: str | bytes | None) -> None:
-    """Writes a file (deletes it with None) without reloading the open pages."""
+    """Writes a file (deletes it with None) without updating the open pages."""
     date = target.stat().st_mtime if target.exists() else 0.0
     written, seen = SELF_WRITES.get(target, (None, date))
     before = seen if date == written else date
@@ -382,8 +396,33 @@ class DeckHandler(SimpleHTTPRequestHandler):
             self.thumb_get(project)
         elif "/__export/" in self.path:
             self.export_get()
+        elif path.endswith(".js") and (version := self.module_version()):
+            self.module_get(version)
         else:
             super().do_GET()
+
+    def module_version(self) -> str:
+        """`N` of a module asked as `slide.js?v=N` (deck/manifest.js), or an empty string."""
+        version = parse_qs(urlsplit(self.path).query).get("v", [""])[0]
+        return version if version.isdecimal() else ""
+
+    def module_get(self, version: str) -> None:
+        """A module read again after a change.
+
+        A browser never loads the same module address twice, so the version is passed on to
+        the relative imports: a slide gets the new `helpers.js` too.
+        """
+        try:
+            source = Path(self.translate_path(self.path)).read_text(encoding="utf-8")
+        except OSError:
+            self.send_error(404)
+            return
+        body = RELATIVE_IMPORT.sub(rf"\g<1>\g<2>\g<3>?v={version}\g<2>", source).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def thumb_get(self, project: Path) -> None:
         """Still copy of a presentation's thumbnail (home page), stored by library.py."""
@@ -614,7 +653,11 @@ class DeckHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def stream_reload(self) -> None:
-        """Watches the listening page's presentation (from Referer) and the engine."""
+        """Watches the listening page's presentation (from Referer) and the engine.
+
+        Each event lists the addresses of the changed files, and deck/live.js decides whether
+        they can be updated in place.
+        """
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -622,7 +665,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
         project = library.folder_of(unquote(page).rsplit("/", 1)[0]) if page else None
         self.folders = [ROOT / "deck"] + ([project] if project else [])
         files = (bib.bib_file(project),) if project else ()
-        last = latest_change(self.folders, files)
+        last = watched_dates(self.folders, files)
         quiet = 0.0
         try:
             # The page remembers it and reloads when a restarted server sends another one.
@@ -631,13 +674,14 @@ class DeckHandler(SimpleHTTPRequestHandler):
             while True:
                 time.sleep(POLL_SECONDS)
                 quiet += POLL_SECONDS
-                now = latest_change(self.folders, files)
-                # A deleted file only lowers the date: nothing to reload.
-                if now < last:
-                    last = now
-                elif now > last:
-                    last, quiet = now, 0.0
-                    self.wfile.write(b"data: reload\n\n")
+                now = watched_dates(self.folders, files)
+                # A deleted file changes nothing by itself.
+                changed = [f for f, date in now.items() if date > last.get(f, 0.0)]
+                last = now
+                if changed:
+                    quiet = 0.0
+                    urls = [address(f) for f in changed]
+                    self.wfile.write(f"data: {json.dumps({'changed': urls})}\n\n".encode())
                 elif quiet >= PING_SECONDS:
                     quiet = 0.0
                     self.wfile.write(b": ping\n\n")

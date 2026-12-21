@@ -20,6 +20,7 @@ SlideDeck/
 │   ├── deck.js, manifest.js, mount.js     navigation, lecture de slides.json, rendu d'une slide
 │   ├── components.js, theme.css, themes/  composants des slides et modèles (madrid, forest…)
 │   ├── scene.js                           slides décrites en JSON
+│   ├── live.js                            mise à jour sur place quand un fichier change
 │   ├── editor*.js, editor.css             éditeur visuel (touche i) : slides, canevas, couleurs
 │   ├── presenter.js, notes.js, overview.js, pen.js, laser.js, review.js   outils de l'orateur
 │   ├── options.js, export.js, print.js    options (touche o), export HTML, PDF
@@ -193,7 +194,8 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 ## 6. Cycle de travail
 
 1. Lancer l'aperçu : `python3 tools/serve.py presentations/<année>/<nom>`.
-   Chaque sauvegarde recharge la page sur la même étape.
+   Chaque sauvegarde met à jour les slides sur place, à la même étape, sans recharger la page.
+   Un liseré vert signale la slide modifiée, un liseré rouge une slide en erreur.
 2. Modifier une slide dans `pages/` (code `.js` ou scène `.json`).
 3. Inspecter : `.venv/bin/python tools/capture.py presentations/<année>/<nom> [--slide N]`,
    puis ouvrir **uniquement** `.inspection/storyboard.jpg` et lire `report.json`

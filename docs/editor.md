@@ -37,6 +37,19 @@ click on a thumbnail or the keyboard. A new slide gets the layout you pick (titl
 columns, title only, section header or blank). The page follows without reloading, while the
 presenter window reloads on the same slide.
 
+## Changes made outside the editor
+
+When an agent or a text editor saves a file of the presentation, the slides are updated in
+place, on the same slide and step, and the interface does not move. A **green ring** flashes
+around the slide when it changed, and around the thumbnail of each edited slide. The ring is
+**red** when the slide fails, with the error shown in its place.
+
+The update waits until you finish writing or moving an element. If the file you are changing is
+the one that was saved outside, its new content replaces your unsaved change.
+
+The page still reloads when `index.html`, the footer of `slides.json`, an image already shown or
+the code of the tool (`deck/`) changes.
+
 ## Elements
 
 - **Select** with a click, Shift+click or a marquee, and **move** with magnetic guides (frame,

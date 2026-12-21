@@ -13,6 +13,7 @@ import { addStrings, keyLabel, t } from "./i18n.js";
 import { SHAPE_TOOLS, TEXT_COLORS, createCanvas } from "./editor-canvas.js";
 import { isHex, palette, rememberColor, usedColors } from "./editor-colors.js";
 import { DEFAULT_LAYOUT, LAYOUTS, createSlideOps } from "./editor-slides.js";
+import { flashFrame } from "./live.js";
 import { currentManifest } from "./manifest.js";
 import { freeze, miniStage } from "./mount.js";
 import { HOME_URL, exported, hasHome, loadStyle, settings, thumbnail } from "./ui.js";
@@ -415,7 +416,7 @@ export function editorAvailable() {
   return hasHome() && !exported() && !thumbnail() && !query.has("presenter") && window.top === window;
 }
 
-const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, refreshComments() {}, rebuild() {}, handleKey: () => false, setMode() {}, relayout() {} };
+const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, refreshComments() {}, rebuild() {}, busy: () => false, release() {}, reload() {}, handleKey: () => false, setMode() {}, relayout() {} };
 
 /**
  * `slides`, `numbers`, `names`: the deck's slides. `actions`: the deck's keyboard actions,
@@ -550,13 +551,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   );
   /** A few thumbnails per frame, so that scrolling stays smooth. */
   function drain() {
-    for (const i of queue.splice(0, 2)) {
-      try {
-        freeze(slides[i], miniStage(frames[i].querySelector(".ed-thumb")));
-      } catch (error) {
-        console.warn(`Film strip: slide ${numbers[i]}`, error);
-      }
-    }
+    for (const i of queue.splice(0, 2)) refreshThumb(i);
     if (queue.length) requestAnimationFrame(drain);
   }
 
@@ -604,7 +599,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     observed = false;
   }
 
-  /** Draws a thumbnail again (its scene changed). */
+  /** Draws a thumbnail, again when its slide changed. */
   function refreshThumb(i) {
     if (!built.has(i)) return;
     const thumb = frames[i].querySelector(".ed-thumb");
@@ -815,9 +810,12 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
 
   // ---------- actions ----------
 
+  /** Slide operations in progress. */
+  let running = 0;
   /** Runs a slide operation and says what it did, with Undo, or shows its error. */
   async function run(operation) {
     openMenu(null);
+    running += 1;
     document.body.classList.add("ed-saving");
     try {
       // The element changes still waiting are written first: the slides are read again.
@@ -827,6 +825,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     } catch (error) {
       showToast(error.message === "code-elsewhere" ? t("ed.codeElsewhere") : t("ed.error", { error: error.message }));
     } finally {
+      running -= 1;
       document.body.classList.remove("ed-saving");
     }
   }
@@ -1337,6 +1336,20 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       refreshHidden();
       refreshComments();
       canvas.rebuild();
+    },
+    /** True while the user changes something, which an update from the disk must not interrupt. */
+    busy: () => canvas.busy() || previewing || running > 0,
+    release: canvas.release,
+    /**
+     * Files changed on disk and the slides were read again. `listed`: slides.json changed.
+     * `edited`: slides whose own files changed, which flash. `all`: any slide may look different.
+     */
+    reload({ listed, edited, all }) {
+      if (listed) this.rebuild();
+      else entries.splice(0, entries.length, ...(currentManifest()?.entries ?? []));
+      const stale = (all ? slides.map((_, i) => i) : edited).filter((i) => built.has(i) && !queue.includes(i));
+      if (stale.length) queue.push(...stale), requestAnimationFrame(drain);
+      if (state.active) for (const i of edited) flashFrame(frames[i].querySelector(".ed-thumb"), slides[i].failed);
     },
     relayout() {
       render();

@@ -32,6 +32,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   let data = empty();
   let history = [];
   let saveTimer = null;
+  let writing = Promise.resolve();
   let live = null;
   const agentUrl = (action = "") => new URL(`__agents${action ? `/${action}` : ""}`, location.href);
   const agents = { available: false, list: [], default: "", jobs: new Map(), signature: "" };
@@ -129,6 +130,25 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     } catch {}
   }
 
+  /** Reads feedback.json again (tools/review.py --clear), unless something is being written. */
+  async function reload() {
+    await writing;
+    if (saveTimer !== null || panel.contains(document.activeElement)) return;
+    const before = JSON.stringify(data);
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) return;
+      const next = { ...empty(), ...(await response.json()) };
+      if (JSON.stringify(data) !== before || JSON.stringify(next) === before) return;
+      data = next;
+    } catch {
+      return;
+    }
+    history = [];
+    onChange();
+    render();
+  }
+
   function serialize() {
     prune();
     return JSON.stringify({ ...data, updated: new Date().toISOString() }, null, 2);
@@ -138,7 +158,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     onChange();
     clearTimeout(saveTimer);
     setStatus(t("review.saving"));
-    saveTimer = setTimeout(flush, SAVE_DELAY);
+    saveTimer = setTimeout(() => (writing = flush()), SAVE_DELAY);
   }
 
   /** Writes to disk, and the browser keeps a copy only if the server refuses. */
@@ -483,6 +503,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     const note = panel.querySelector(".rv-note");
     if (document.activeElement !== note) note.value = entry()?.note ?? "";
     const focused = document.activeElement?.dataset?.draft ?? document.activeElement?.dataset?.item;
+    const caret = document.activeElement?.selectionStart;
     const list = items().map((a, i) => [a, i]);
     const row = ([a, i]) => {
       const kind = a.quote ? t("review.selected") : a.kind === "stroke" ? t("review.circled") : t("review.note");
@@ -496,7 +517,11 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     panel.querySelector(".rv-empty").hidden = list.length > 0;
     renderNoteAgent();
     panel.querySelectorAll(".rv-log").forEach((log) => (log.scrollTop = log.scrollHeight));
-    if (focused !== undefined) panel.querySelector(`[data-draft="${focused}"], [data-item="${focused}"]`)?.focus();
+    if (focused !== undefined) {
+      const input = panel.querySelector(`[data-draft="${focused}"], [data-item="${focused}"]`);
+      input?.focus();
+      if (Number.isInteger(caret)) input?.setSelectionRange?.(caret, caret);
+    }
     renderIndex();
     renderAgents();
   }
@@ -751,6 +776,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     /** Enters or leaves edit mode (configurable key, `e` by default). */
     toggle: (on) => toggle(on),
     active: () => state.active,
+    reload,
     /** Width reserved for the panel, removed from the stage area. */
     inset: () => (state.active ? panelWidth : 0),
     update(index, step, steps) {

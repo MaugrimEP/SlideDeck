@@ -112,6 +112,8 @@ export function createPresenter({ slides, numbers, names, notes, footer, apply, 
       post({ deck: "hidden", keys });
       view?.redraw();
     },
+    /** The slides were updated in place in this window: its preview follows. */
+    redraw: () => view?.redraw(),
     /** Local pen change (stroke, undo, clear): the other window draws it too. */
     pen: (message) => post({ deck: "pen", ...message }),
     /** Stage area in the window (null: the whole window). */
@@ -352,13 +354,12 @@ function buildView({ slides, numbers, names, notes, footer, onLayout }) {
     update(index, step, count) {
       if (!first && (index > state.index || step > state.step) && !state.running && state.elapsed === 0) setRunning(true);
       first = false;
-      const changed = index !== state.index || !textarea.value;
       Object.assign(state, { index, step, count });
       bar.querySelector(".pr-slide").textContent = `${numbers[index]} / ${numbers.at(-1)}`;
       bar.querySelector(".pr-step").textContent = t("presenter.step", { step: step + 1, steps: count });
       bar.querySelector(".pr-name").textContent = names[index] ? `${names[index]}()` : "";
       bar.querySelector(".pr-progress div").style.width = `${((index + (step + 1) / count) / slides.length) * 100}%`;
-      if (changed && document.activeElement !== textarea) textarea.value = notes.get(index);
+      if (document.activeElement !== textarea) textarea.value = notes.get(index);
       status.textContent = "";
 
       // Next: the next step of the same slide, or the first step of the next visible slide.

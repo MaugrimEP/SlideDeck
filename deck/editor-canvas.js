@@ -71,6 +71,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
   let lastNudge = 0;
   let saveTimer = null;
   let pending = -1;
+  /** Saves being sent. */
+  let saving = 0;
 
   // ---------- data ----------
 
@@ -191,6 +193,7 @@ export function createCanvas({ stage, slides, entries, current, position, refres
 
   async function save(index) {
     saveTimer = null;
+    saving += 1;
     try {
       const entry = entries[index];
       const overlay = isOverlay(index);
@@ -218,6 +221,8 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       onSaved(index);
     } catch (error) {
       onError(error.message);
+    } finally {
+      saving -= 1;
     }
   }
 
@@ -1820,6 +1825,25 @@ export function createCanvas({ stage, slides, entries, current, position, refres
       saveTimer = null;
       state.selection = [];
       state.hover = null;
+    },
+    /** True while an element is being changed or saved: the slides are not read again yet. */
+    busy: () => Boolean(state.editing || state.drag || state.crop || saveTimer || saving),
+    /**
+     * These files changed on disk: an unsaved change of the same file is dropped, so that it
+     * does not overwrite the new content, and so are its undo steps.
+     */
+    release(changed) {
+      const files = (index) => [entries[index]?.src, entries[index]?.overlay];
+      if (files(position().index).some(changed)) {
+        endEdit();
+        endCrop();
+        state.drag = null;
+      }
+      if (saveTimer && files(pending).some(changed)) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      for (const entry of entries) if ([entry.src, entry.overlay].some(changed)) history.delete(entry.src);
     },
     /** Element keys. Returns true when the key is consumed. */
     handleKey(event) {

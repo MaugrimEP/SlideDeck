@@ -57,6 +57,23 @@ export function createNotes(keys) {
     listeners.forEach((fn) => fn());
   })();
 
+  let writing = Promise.resolve();
+
+  /** Reads notes.json again after a change on disk, unless a note is being written. */
+  async function reload() {
+    await writing;
+    if (!served || timer !== null) return;
+    const before = JSON.stringify([notes, [...hidden]]);
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (timer !== null || JSON.stringify([notes, [...hidden]]) !== before) return;
+      notes = data.notes ?? {};
+      hidden = new Set(data.hidden ?? []);
+    } catch {}
+  }
+
   async function flush(onStatus) {
     timer = null;
     const body = JSON.stringify({ version: 1, notes, hidden: [...hidden], updated: new Date().toISOString() }, null, 2);
@@ -76,11 +93,12 @@ export function createNotes(keys) {
 
   function save() {
     clearTimeout(timer);
-    timer = setTimeout(() => flush(), SAVE_DELAY);
+    timer = setTimeout(() => (writing = flush()), SAVE_DELAY);
   }
 
   return {
     ready,
+    reload,
     onLoad: (fn) => listeners.add(fn),
     get: (index) => notes[keys[index]] ?? "",
     set(index, text, onStatus) {
@@ -88,7 +106,7 @@ export function createNotes(keys) {
       else delete notes[keys[index]];
       clearTimeout(timer);
       onStatus?.(t("notes.saving"));
-      timer = setTimeout(() => flush(onStatus), SAVE_DELAY);
+      timer = setTimeout(() => (writing = flush(onStatus)), SAVE_DELAY);
     },
     all: () => ({ ...notes }),
     isHidden: (index) => hidden.has(keys[index]),

@@ -88,7 +88,7 @@ The top-level `prompt` replaces the request sent to every agent. Its placeholder
 
 | Command | What it does |
 | --- | --- |
-| `python3 tools/serve.py [presentation] [--port N] [--open]` | Local server with live reload, home page, editor, notes, feedback and GIF export. |
+| `python3 tools/serve.py [presentation] [--port N] [--open]` | Local server with live update, home page, editor, notes, feedback and GIF export. |
 | `slidedeck [--tray] [presentation]` | The same server from any folder (see [installation](install.md)). |
 | `python3 tools/new.py <folder> --title "…" [--theme madrid] [--author "…"]` | New presentation from a template. |
 | `.venv/bin/python tools/capture.py <presentation> [--slide N] [--frames 2]` | One image per step → `.inspection/storyboard.jpg` and `report.json`. |

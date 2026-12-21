@@ -3,7 +3,8 @@ import { loadBibliography } from "./bib.js";
 import { createBibliography } from "./bibliography.js";
 import { createEditor } from "./editor.js";
 import { createLaser } from "./laser.js";
-import { loadManifest } from "./manifest.js";
+import { flashStage, liveReload } from "./live.js";
+import { currentManifest, errorSlide, loadManifest } from "./manifest.js";
 import { mountSlide, renderFooter, setPage, setTotal } from "./mount.js";
 import { createNotes, noteKeys } from "./notes.js";
 import { createOptions } from "./options.js";
@@ -15,6 +16,8 @@ import { BACKDROPS, HOME_URL, actionFor, exported, hasHome, loadStyle, onSetting
 
 const STAGE = { width: 1920, height: 1080 };
 const FADE = 0.35;
+/** Wait before trying again to update slides the user is changing, in ms. */
+const BUSY_MS = 200;
 
 /** Marks the end of a step: the speaker stops here. */
 export function pause(tl) {
@@ -155,7 +158,7 @@ export async function startDeck() {
       state.index = index;
     }
     const { tl, stops } = state.current;
-    const target = step < 0 ? stops.length - 1 : step;
+    const target = step < 0 ? stops.length - 1 : Math.min(step, stops.length - 1);
     if (animate) {
       const from = target === 0 ? 0 : stops[target - 1];
       tl.seek(from);
@@ -266,6 +269,17 @@ export async function startDeck() {
     stateOf: (index) => ({ notes: notes.stateOf(index), review: review.stateOf(index) }),
   });
 
+  /** Replaces the slides in every list of the deck, which its tools share. */
+  function adopt(fresh) {
+    allSlides = fresh.slides;
+    slides.splice(0, slides.length, ...allSlides);
+    numbers.splice(0, numbers.length, ...allSlides.map((_, i) => i + 1));
+    names.splice(0, names.length, ...slides.map(nameOf));
+    keys.splice(0, keys.length, ...noteKeys(names));
+    document.documentElement.style.setProperty("--total", `"${allSlides.length}"`);
+    setTotal(allSlides.length);
+  }
+
   /**
    * slides.json changed (visual editor): the slides are read again and every list of the deck
    * is updated in place, without reloading the page. The presenter window reloads. The slide
@@ -274,19 +288,12 @@ export async function startDeck() {
    */
   async function rebuild(focus, { origin, restore = {} } = {}) {
     const before = [...keys];
-    const fresh = await loadManifest();
-    allSlides = fresh.slides;
-    slides.splice(0, slides.length, ...allSlides);
-    numbers.splice(0, numbers.length, ...allSlides.map((_, i) => i + 1));
-    names.splice(0, names.length, ...slides.map(nameOf));
-    keys.splice(0, keys.length, ...noteKeys(names));
+    adopt(await loadManifest());
     if (origin) {
       notes.remap(origin, before);
       review.remap(origin, Object.fromEntries(Object.entries(restore).map(([i, state]) => [i, state?.review])));
       for (const [i, state] of Object.entries(restore)) if (state?.notes) notes.setState(Number(i), state.notes);
     }
-    document.documentElement.style.setProperty("--total", `"${allSlides.length}"`);
-    setTotal(allSlides.length);
     // Pen strokes are kept by slide position, which has changed.
     pen.clear(true);
     overview.rebuild();
@@ -295,6 +302,62 @@ export async function startDeck() {
     show(Math.max(0, Math.min(focus, slides.length - 1)), 0, false);
     presenter.reloadPeers(state.index, state.step);
   }
+
+  /**
+   * Files of the presentation changed on disk (an agent, a text editor): the slides are read
+   * again in place, on the same slide and step, and what changed flashes. `changed(src)` tells
+   * whether a file of slides.json is among them, `shared` that another file is (helpers.js,
+   * data, bibliography), which any slide may use. Returns false when the page must reload.
+   */
+  async function update({ changed, code, shared }) {
+    const before = (currentManifest()?.entries ?? []).map((entry) => JSON.stringify(entry));
+    const busy = () => editor.busy() || state.tween?.isActive();
+    let fresh, seen, looked;
+    await Promise.all([review.reload(), notes.reload()]);
+    // Read again when the user changed or left the slide meanwhile. Nothing waits after that.
+    do {
+      while (busy()) await new Promise((done) => setTimeout(done, BUSY_MS));
+      seen = state.index;
+      looked = picture(slides[seen]);
+      fresh = await loadManifest(undefined, { fresh: !fresh });
+      if (shared) await loadBibliography();
+    } while (busy() || seen !== state.index);
+    if (JSON.stringify(fresh.footer) !== JSON.stringify(footer)) return false;
+    const { entries } = fresh;
+    const after = entries.map((entry) => JSON.stringify(entry));
+    const listed = after.join() !== before.join();
+    const edited = entries.flatMap((entry, i) => (changed(entry.src) || changed(entry.overlay) || !before.includes(after[i]) ? [i] : []));
+    const index = listed ? follow(before, after, state.index) : state.index;
+    const moved = before.map((entry) => JSON.parse(entry).src).join() !== entries.map((entry) => entry.src).join();
+    adopt(fresh);
+    // Pen strokes are kept by slide position.
+    if (moved) pen.clear(true);
+    overview.rebuild();
+    editor.reload({ listed, edited, all: shared || code });
+    editor.refreshHidden();
+    // A slide in code may use any module, so only a change of other scenes leaves it alone.
+    if (listed || shared || code || edited.includes(index)) {
+      let looks = null;
+      try {
+        looks = picture(slides[index], true);
+      } catch (error) {
+        console.error(`${entries[index].src}`, error);
+        slides[index] = errorSlide(entries[index].src, error);
+      }
+      const { step } = state;
+      state.index = -1;
+      // The other window updates itself from the same files.
+      state.remote = true;
+      try {
+        show(index, step, false);
+      } finally {
+        state.remote = false;
+      }
+      if (edited.includes(index) || looks !== looked) flashStage(stage, slides[index].failed);
+    } else presenter.redraw();
+    return true;
+  }
+
   // Hidden slides are known once notes.json is read.
   notes.ready.then(() => editor.refreshHidden());
   // The toolbar shows which tool is on (pen, laser, comments).
@@ -329,7 +392,7 @@ export async function startDeck() {
   if (!fromHash()) show(0, 0, true);
   // Home page thumbnail: a still copy for the next visits (deck/thumb.js).
   if (thumbnail()) import("./thumb.js").then((thumb) => thumb.sendThumbnail(stage));
-  liveReload();
+  liveReload({ update, release: (changed) => editor.release(changed) });
   if (tourPending()) import("./tour-deck.js").then((tour) => tour.startDeckTour());
 
   window.deck = {
@@ -365,6 +428,36 @@ export async function startDeck() {
   };
 }
 
+/** HTML of a slide in its final state, to know whether a change shows on it. */
+function picture(slide, strict = false) {
+  const stage = document.createElement("div");
+  stage.className = "stage";
+  stage.style.visibility = "hidden";
+  stage.style.pointerEvents = "none";
+  document.body.appendChild(stage);
+  try {
+    const { el, tl } = mountSlide(slide, stage);
+    tl.seek(tl.duration());
+    const html = el.innerHTML;
+    tl.kill();
+    el.ambient?.kill();
+    return html;
+  } catch (error) {
+    if (strict) throw error;
+    return null;
+  } finally {
+    stage.remove();
+  }
+}
+
+/** New position of the slide that was at `index`: the same entry, or the same file, nearby. */
+function follow(before, after, index) {
+  const src = (entry) => JSON.parse(entry).src;
+  const nearest = (test) => after.flatMap((entry, i) => (test(entry) ? [i] : [])).sort((a, b) => Math.abs(a - index) - Math.abs(b - index))[0];
+  const old = before[index];
+  return nearest((entry) => entry === old) ?? nearest((entry) => src(entry) === src(old)) ?? Math.max(0, Math.min(index, after.length - 1));
+}
+
 /** Page number and context, which cross-fades when the part changes. */
 function updateFooter(node, number, html, animate) {
   setPage(node, number);
@@ -384,19 +477,4 @@ function updateFooter(node, number, html, animate) {
       gsap.fromTo(context, { opacity: 0, x: -8 }, { opacity: 1, x: 0, duration: 0.5, ease: "expo.out" });
     },
   });
-}
-
-/** Reloads the page when tools/serve.py reports a changed file (ignored elsewhere). */
-function liveReload() {
-  if (exported() || thumbnail() || location.protocol === "file:") return;
-  const source = new EventSource("/__reload");
-  // The server sends its version on every connection: another one means it restarted
-  // with new code (edit, git pull), so the page reloads to use it.
-  let version = null;
-  source.onmessage = ({ data }) => {
-    if (!data.startsWith("version ")) location.reload();
-    else if (version !== null && version !== data) location.reload();
-    else version = data;
-  };
-  source.onerror = () => source.readyState === EventSource.CLOSED && source.close();
 }
