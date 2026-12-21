@@ -4,9 +4,10 @@
 
 <img src="images/editor.png" alt="The editor: film strip on the left, toolbar above, a selected ellipse and its format panel on the right" width="100%">
 
-A presentation opens in **focus mode**, with the slide alone. Press `i`, or the **Edit** button
-that appears when the pointer nears the top left corner, to bring the editor around it, in the
-spirit of Google Slides. **Present** goes back to the slide alone, in fullscreen. The editor
+A presentation opened from the home page shows the editor around the slide, in the spirit of
+Google Slides. Opened directly by its address, it starts in **focus mode**, with the slide alone.
+Press `i`, or the **Edit** button that appears when the pointer nears the top left corner, to
+switch between the two. **Present** goes back to the slide alone, in fullscreen. The editor
 never shows in the presenter view, the thumbnails or an export.
 
 - The **menu bar** (File, Edit, View, Slide, Tools) and the **toolbar** with undo, selection,

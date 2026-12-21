@@ -345,12 +345,12 @@ function cardFor(item) {
   card.className = "hm-card";
   card.dataset.path = item.path;
   card.innerHTML = `
-    <a class="hm-thumb" href="/${item.path}/" tabindex="-1">
+    <a class="hm-thumb" href="/${item.path}/?edit" tabindex="-1">
       <iframe src="${thumbUrl(item)}" loading="lazy" tabindex="-1" title="${t("home.preview")}"></iframe>
     </a>
     <div class="hm-info">
       <div class="hm-head">
-        <a class="hm-name" href="/${item.path}/"></a>
+        <a class="hm-name" href="/${item.path}/?edit"></a>
         <button class="hm-icon hm-star" data-action="star" title="${t("home.star")}">${icon(STAR)}</button>
         <button class="hm-icon" data-action="menu" title="${t("home.more")}">${icon('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>')}</button>
       </div>
@@ -456,7 +456,7 @@ async function menuAction(action) {
   const item = state.items.find((i) => i.path === state.menu);
   closeMenu();
   if (!item) return;
-  if (action === "open") location.assign(`/${item.path}/`);
+  if (action === "open") location.assign(`/${item.path}/?edit`);
   else if (action === "edit") openEdit(item);
   else if (action === "delete") openDelete(item);
   else if (action === "tab") open(`/${item.path}/`, "_blank");
@@ -611,7 +611,7 @@ form.addEventListener("submit", async (event) => {
     try {
       localStorage.setItem(AUTHOR_KEY, form.author.value.trim());
     } catch {}
-    location.assign(`/${path}/`);
+    location.assign(`/${path}/?edit`);
   } catch (error) {
     form.querySelector(".hm-error").textContent = error.message;
   }

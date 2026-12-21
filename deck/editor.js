@@ -426,6 +426,8 @@ const STUB = { area: () => null, active: () => false, editing: () => false, togg
 export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf, play, comments = () => 0 }) {
   if (!editorAvailable()) return STUB;
   loadStyle("editor.css");
+  // A deck opened from the home page (`?edit`) starts with the interface open.
+  if (openedFromHome()) remember(ACTIVE_KEY, true);
   const state = { active: remembered(ACTIVE_KEY, false), panel: remembered(PANEL_KEY, false), index: 0, step: 0, steps: 1, menu: null };
   // Updated in place when slides.json is read again (`rebuild`).
   const entries = [...(currentManifest()?.entries ?? [])];
@@ -1357,6 +1359,19 @@ function layoutPreview(layout) {
 function hint(label, action) {
   const key = settings.shortcuts[action]?.[0];
   return key ? `${t(label)} (${keyLabel(key)})` : t(label);
+}
+
+/** True once when the URL carries `?edit`, which is then removed so that a reload keeps the user's choice. */
+function openedFromHome() {
+  try {
+    const url = new URL(location.href);
+    if (!url.searchParams.has("edit")) return false;
+    url.searchParams.delete("edit");
+    history.replaceState(history.state, "", url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function remembered(key, fallback) {
