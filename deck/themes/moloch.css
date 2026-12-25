@@ -1,0 +1,200 @@
+/*
+ * Moloch: inspired by Typst calmly-touying (Moloch header + Tomorrow Light palette).
+ * Crisp white stage, steel-blue top band, olive bullets, clean light cards and foot progress bar.
+ */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+
+:root {
+  --paper: #ffffff;
+  --panel: #f7f7f7;
+  --surface: #efefef;
+  --ink: #1d1f21;
+  --ink-soft: #4d4d4c;
+  --line: #d6d6d6;
+
+  --blue: #4271ae;
+  --blue-fill: rgba(66, 113, 174, 0.1);
+  --blue-soft: rgba(66, 113, 174, 0.14);
+  --green: #718c00;
+  --green-fill: rgba(113, 140, 0, 0.11);
+  --red: #c82829;
+  --red-fill: rgba(200, 40, 41, 0.08);
+
+  /* Extended Tomorrow Light accents for multi-family diagrams */
+  --purple: #8959a8;
+  --purple-fill: rgba(137, 89, 168, 0.1);
+  --orange: #f5871f;
+  --orange-fill: rgba(245, 135, 31, 0.11);
+  --teal: #3e999f;
+  --teal-fill: rgba(62, 153, 159, 0.11);
+
+  /* Pastel node chip tokens matching calmly-touying diagrams */
+  --chip-a: #ee9a9a;
+  --chip-b: #f6b98b;
+  --chip-c: #f2cf6b;
+  --chip-d: #9ccb94;
+  --chip-e: #87aedb;
+
+  --serif: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --display: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Moloch frame title: full-width Tomorrow-blue header bar. */
+.title {
+  top: 0;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  padding: 0 56px;
+  background: var(--blue);
+  color: #ffffff;
+  text-align: left;
+  font-size: 50px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Foot progress track and gradient bar (current slide / total). */
+.stage:not(:has(.cover))::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  height: 3px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.stage:not(:has(.cover))::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 33px;
+  width: calc(100% * var(--progress, 0));
+  height: 5px;
+  background: linear-gradient(90deg, var(--green), var(--blue));
+  pointer-events: none;
+}
+
+/* Moloch cover slide: crisp left-aligned block with Tomorrow rule. */
+.cover {
+  inset: 0 160px 90px;
+  align-items: flex-start;
+  text-align: left;
+  gap: 14px;
+}
+
+.cover-title {
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.cover-heading {
+  font-size: 74px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cover-subtitle {
+  color: var(--ink-soft);
+  font-size: 38px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.cover-title::after {
+  width: 100%;
+  height: 4px;
+  margin-top: 22px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--blue), var(--green));
+}
+
+.cover-author {
+  font-size: 34px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.cover-institute,
+.cover-date {
+  font-size: 28px;
+  color: var(--ink-soft);
+}
+
+/* Olive-green round bullets matching calmly-touying. */
+.bullets li::before {
+  background: var(--green);
+}
+
+/* Clean white rounded cards with thin grey border (red alert gets a bold left stripe). */
+.box {
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.box-blue .box-title,
+.box-green .box-title {
+  color: var(--blue);
+}
+
+.box-red {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--line));
+  border-left: 6px solid var(--red);
+  background: var(--red-fill);
+}
+
+.box-red .box-title {
+  color: var(--red);
+}
+
+.box-title {
+  padding: 16px 26px 4px;
+  font-size: 34px;
+  font-weight: 600;
+}
+
+.box-body {
+  padding: 10px 26px 20px;
+  color: var(--ink);
+}
+
+/* Clean minimal footer sitting below the progress rule. */
+.footer {
+  left: 56px;
+  right: 56px;
+  bottom: 4px;
+  height: 28px;
+  font-size: 20px;
+  color: var(--ink-soft);
+}
+
+.footer .page {
+  border-left: 0;
+  padding-left: 14px;
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.footcite {
+  left: 56px;
+  right: 56px;
+  bottom: 48px;
+  font-size: 20px;
+  color: var(--ink-soft);
+}
+
+/* Scene tables in Tomorrow Light styling. */
+.scene-table {
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.scene-table.has-head .el-cell[data-r="0"] {
+  background: var(--surface);
+  color: var(--ink);
+}

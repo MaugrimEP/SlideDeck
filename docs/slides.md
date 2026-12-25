@@ -88,10 +88,10 @@ something is computed (a graph, a matrix, objects that transform).
 
 ## Templates
 
-Twelve templates restyle the same building blocks (`title`, `cover`, `bullets`, `box` and the
+Thirteen templates restyle the same building blocks (`title`, `cover`, `bullets`, `box` and the
 footer), each previewed live in the **New presentation** dialog. Paper (default), Madrid (the
-Beamer theme), Metropolis, Swiss, Midnight, Aurora, Editorial, Neo-brutalist, Blueprint,
-Chalkboard, Nord and Forest (research meetings). A template is a stylesheet in
+Beamer theme), Metropolis, Moloch (Typst Tomorrow Light), Swiss, Midnight, Aurora, Editorial,
+Neo-brutalist, Blueprint, Chalkboard, Nord and Forest (research meetings). A template is a stylesheet in
 [`deck/themes/`](../deck/themes) that redefines the colour and font tokens of
 [`deck/theme.css`](../deck/theme.css).
 

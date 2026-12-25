@@ -18,7 +18,7 @@ const VIEWS = [
 const LAYOUT_KEY = "deck-home-layout";
 const AUTHOR_KEY = "deck-home-author";
 /** Templates of a new presentation: one stylesheet each in deck/themes/ (labels: `theme.<id>`). */
-const THEMES = ["paper", "madrid", "metropolis", "swiss", "midnight", "aurora", "editorial", "brutalist", "blueprint", "chalkboard", "nord", "forest"];
+const THEMES = ["paper", "madrid", "metropolis", "moloch", "swiss", "midnight", "aurora", "editorial", "brutalist", "blueprint", "chalkboard", "nord", "forest"];
 const icon = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}">${paths}</svg>`;
 const STAR = '<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6Z"/>';
 const BOOK = '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3Z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h5"/>';
@@ -49,6 +49,8 @@ addStrings({
     "theme.madrid.desc": "The Beamer theme from Overleaf, with its blue bands and rounded blocks.",
     "theme.metropolis": "Metropolis",
     "theme.metropolis.desc": "Modern Beamer style, dark title bar and orange progress line.",
+    "theme.moloch": "Moloch (Typst)",
+    "theme.moloch.desc": "Clean Tomorrow Light palette, blue header bar, white cards and foot progress line.",
     "theme.swiss": "Swiss",
     "theme.swiss.desc": "Bold grotesque type, strict grid and a single red accent.",
     "theme.midnight": "Midnight",
@@ -144,6 +146,8 @@ addStrings({
     "theme.madrid.desc": "Le thème Beamer d'Overleaf, avec ses bandeaux bleus et ses blocs arrondis.",
     "theme.metropolis": "Metropolis",
     "theme.metropolis.desc": "Beamer moderne, barre de titre sombre et ligne de progression orange.",
+    "theme.moloch": "Moloch (Typst)",
+    "theme.moloch.desc": "Palette Tomorrow claire, bandeau bleu, cartes blanches et barre de progression en pied.",
     "theme.swiss": "Suisse",
     "theme.swiss.desc": "Grotesque grasse, grille stricte et un seul accent rouge.",
     "theme.midnight": "Minuit",
