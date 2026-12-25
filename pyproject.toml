@@ -1,3 +1,21 @@
+[project]
+name = "slidedeck"
+version = "0.1.0"
+description = "Animated presentations, drawn in a visual editor or written in code."
+requires-python = ">=3.11"
+dependencies = [
+    "pillow",
+    "playwright==1.64.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
