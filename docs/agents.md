@@ -40,6 +40,8 @@ others are fixing, so that it re-reads files before editing them.
 When an agent finishes, its item leaves the slide and sinks to **Done by an agent**. Replying
 brings it back to the top. `tools/review.py` skips these items too. The **Agents** list at the
 bottom of the panel shows every job of the presentation, from the running ones to the done ones.
+Click a job to go to its slide and open its conversation, where you can keep replying after it is
+done. The conversation shows in the list itself when its annotation is no longer on the slide.
 **Dismiss** (or × in that list, or **Clear done** for all finished jobs) removes a job together
 with the annotation or note it was sent for.
 

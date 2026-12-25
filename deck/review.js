@@ -467,8 +467,14 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
       else if (button.dataset.stop) post("stop", { id: button.dataset.stop }).then(pollAgents);
       else if (button.dataset.goto) {
         const [slide, step] = button.dataset.goto.split(".").map(Number);
-        if (button.dataset.job) opened = button.dataset.job;
-        goto(slide - 1, step - 1);
+        const job = button.dataset.job;
+        if (job) opened = job;
+        // The slide of an old job may have been deleted since.
+        if (slide <= names.length) goto(slide - 1, step - 1);
+        if (job) {
+          renderPanel();
+          panel.querySelector(`.rv-agent[data-job="${job}"]`)?.scrollIntoView({ block: "nearest" });
+        }
       }
     });
     node.addEventListener("focusin", (event) => {
@@ -516,6 +522,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     panel.querySelector(".rv-done").hidden = panel.querySelector(".rv-done-label").hidden = !done.length;
     panel.querySelector(".rv-empty").hidden = list.length > 0;
     renderNoteAgent();
+    renderAgents();
     panel.querySelectorAll(".rv-log").forEach((log) => (log.scrollTop = log.scrollHeight));
     if (focused !== undefined) {
       const input = panel.querySelector(`[data-draft="${focused}"], [data-item="${focused}"]`);
@@ -523,7 +530,6 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
       if (Number.isInteger(caret)) input?.setSelectionRange?.(caret, caret);
     }
     renderIndex();
-    renderAgents();
   }
 
   // ---------- agents (tools/agent.py) ----------
@@ -603,16 +609,28 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
       .join("");
   }
 
+  /** "slide.step" of the item a job was sent for, wherever it is now (null once it is gone). */
+  function placeOf(id) {
+    for (const [slide, s] of Object.entries(data.slides)) {
+      if (s.agent === id) return `${slide}.1`;
+      for (const [step, list] of Object.entries(s.steps)) if (list.some((a) => a.agent === id)) return `${slide}.${step}`;
+    }
+    return null;
+  }
+
+  /** Every job. The open conversation shows here when its item is not on the current step. */
   function renderAgents() {
     const order = { running: 0, failed: 1, stopped: 1, done: 2 };
     const jobs = [...agents.jobs.values()].sort((a, b) => order[a.status] - order[b.status] || b.updated - a.updated);
     const node = panel.querySelector(".rv-agents");
+    const shown = panel.querySelector(`.rv-list .rv-agent[data-job="${opened}"], .rv-note-agent .rv-agent[data-job="${opened}"]`);
     node.hidden = panel.querySelector(".rv-agents-label").hidden = !jobs.length;
     node.innerHTML = jobs
       .map((j) => {
-        const where = `${j.item.slide}.${j.item.kind === "slide" ? 1 : j.item.step}`;
+        const where = placeOf(j.id) ?? `${j.item.slide}.${j.item.kind === "slide" ? 1 : j.item.step}`;
+        const chat = j.id === opened && !shown ? agentBlock(j.id) : "";
         const dismiss = j.status === "running" ? "" : `<button data-forget="${j.id}" title="${t("review.agent.dismiss")}">×</button>`;
-        return `<div class="rv-row"><button class="rv-job ${j.status}" data-goto="${where}" data-job="${j.id}" title="${escape(j.item.comment ?? "")}"><span class="rv-dot"></span>S${j.item.slide}·${j.item.step}<em title="${escape(jobTag(j))}">${escape(j.item.comment ?? "")}</em></button>${dismiss}</div>`;
+        return `<div class="rv-row"><button class="rv-job ${j.status}" data-goto="${where}" data-job="${j.id}" title="${escape(j.item.comment ?? "")}"><span class="rv-dot"></span>S${where.replace(".", "·")}<em title="${escape(jobTag(j))}">${escape(j.item.comment ?? "")}</em></button>${dismiss}</div>${chat}`;
       })
       .join("");
     panel.querySelector("[data-action='clear-done']").hidden = !jobs.some((j) => j.status === "done");
