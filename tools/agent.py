@@ -15,7 +15,7 @@ repository root (ignored by Git) overrides them, key by key:
 
 An agent has a `command`, then optional `resume` (added with the session id for a reply),
 `model` and `effort` (arguments added with the chosen value), and the choices `models`
-(or `models_command`, whose output lines start with a model id) and `efforts`. An agent
+(or `models_command`, which prints them, see `parse_models`) and `efforts`. An agent
 whose program is not installed is not offered. Placeholders of the prompt:
 
   {presentation} {slide} {name} {step} {kind} {comment} {where} {targets} {others}
@@ -46,6 +46,8 @@ PROMPT = (
     "Fix it following AGENTS.md, then capture the slide. "
     "Do not edit feedback.json.{others}"
 )
+# Claude Code lists its models in the answer to this request, without any prompt being sent.
+CLAUDE_LIST = '{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}'
 AGENTS: dict[str, dict[str, Any]] = {
     "claude": {
         "label": "Claude",
@@ -53,6 +55,9 @@ AGENTS: dict[str, dict[str, Any]] = {
         "resume": "--resume {session}",
         "model": "--model {model}",
         "models": ["opus", "sonnet", "haiku", "fable"],
+        "models_command": "claude -p --input-format stream-json --output-format stream-json "
+        "--verbose",
+        "models_input": CLAUDE_LIST,
         "effort": "--effort {effort}",
         "efforts": EFFORTS,
     },
@@ -71,7 +76,7 @@ MAX_LOG = 400
 JOBS: dict[str, dict[str, Any]] = {}
 LOADED: set[Path] = set()
 LOCK = threading.Lock()
-LISTED_MODELS: dict[str, list[str] | None] = {}
+LISTED_MODELS: dict[str, dict[str, str] | None] = {}
 
 
 def config() -> dict[str, Any]:
@@ -85,6 +90,9 @@ def config() -> dict[str, Any]:
     agents = {name: dict(spec) for name, spec in AGENTS.items()}
     for name, spec in (custom.get("agents") or {}).items():
         if isinstance(spec, dict):
+            if "models" in spec and "models_command" not in spec:
+                # A list written by hand replaces the one the agent would give.
+                spec = {**spec, "models_command": None}
             agents[name] = {**agents.get(name, {"label": name}), **spec}
         elif spec is None:
             agents.pop(name, None)
@@ -100,38 +108,70 @@ def installed(spec: dict[str, Any]) -> bool:
     return bool(words) and shutil.which(words[0]) is not None
 
 
-def list_models(name: str, command: str) -> None:
-    """Runs `models_command` once in the background, its first column being the model ids."""
+def parse_models(output: str) -> dict[str, str]:
+    """Model ids and their names, from Claude Code's JSON answer or from "id<tab>name" lines."""
+    found: dict[str, str] = {}
+    for line in output.splitlines():
+        if line.startswith("{"):
+            event = json.loads(line)
+            if event.get("type") != "control_response":
+                continue
+            for model in event["response"]["response"]["models"]:
+                # The panel has its own "default" choice.
+                if model["value"] != "default":
+                    found[model["value"]] = model.get("displayName") or model["value"]
+        elif "\t" in line and line.split():
+            model_id, _, label = line.partition("\t")
+            found[model_id.strip()] = label.strip() or model_id.strip()
+    return found
+
+
+def list_models(name: str, command: str, request: str) -> None:
+    """Runs `models_command` once in the background, with `models_input` as its input."""
     try:
         output = subprocess.run(
-            shlex.split(command), cwd=ROOT, capture_output=True, text=True, timeout=60
+            shlex.split(command),
+            cwd=ROOT,
+            input=request,
+            capture_output=True,
+            text=True,
+            timeout=60,
         ).stdout
-        ids = [line.split()[0] for line in output.splitlines() if "\t" in line and line.split()]
-        LISTED_MODELS[name] = ids or None
-    except (OSError, subprocess.SubprocessError):
+        LISTED_MODELS[name] = parse_models(output) or None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
         LISTED_MODELS[name] = None
 
 
-def models(name: str, spec: dict[str, Any]) -> list[str]:
+def models(name: str, spec: dict[str, Any]) -> dict[str, str]:
+    """Model ids and their names: the listed ones, or `models` until (or unless) they arrive."""
     command = spec.get("models_command")
-    if command and name not in LISTED_MODELS:
+    if not command:
+        return {m: m for m in spec.get("models") or []}
+    if name not in LISTED_MODELS:
         LISTED_MODELS[name] = None
-        threading.Thread(target=list_models, args=(name, command), daemon=True).start()
-    return LISTED_MODELS.get(name) or list(spec.get("models") or [])
+        request = str(spec.get("models_input") or "") + "\n"
+        threading.Thread(target=list_models, args=(name, command, request), daemon=True).start()
+    return LISTED_MODELS.get(name) or {m: m for m in spec.get("models") or []}
 
 
 def available() -> dict[str, Any]:
     """Installed agents with their choices, for the page to build its selectors."""
     settings = config()
+    listed = {
+        name: models(name, spec) if spec.get("model") else {}
+        for name, spec in settings["agents"].items()
+        if installed(spec)
+    }
     agents = [
         {
             "id": name,
             "label": spec.get("label", name),
-            "models": models(name, spec) if spec.get("model") else [],
+            "models": list(listed[name]),
+            "modelLabels": listed[name],
             "efforts": list(spec.get("efforts") or []) if spec.get("effort") else [],
         }
         for name, spec in settings["agents"].items()
-        if installed(spec)
+        if name in listed
     ]
     default = settings["default"] if any(a["id"] == settings["default"] for a in agents) else ""
     return {
@@ -396,6 +436,7 @@ def send(project: Path, data: dict[str, Any]) -> dict[str, Any]:
             "status": "running",
             "agent": name,
             "model": model,
+            "modelLabel": offered[name]["modelLabels"].get(model, model),
             "effort": effort,
             "session": None,
             "created": time.time(),

@@ -46,8 +46,10 @@ with the annotation or note it was sent for.
 Under each item, pick the agent, its model and its effort, then **Send**. Each job keeps its
 own choice, so two items can be fixed at the same time by different agents or models. The
 panel remembers the last choice in the browser. Claude Code (`claude`) and Antigravity (`agy`)
-are built in, and an agent whose program is not installed is not offered. agy's models come
-from `agy models`.
+are built in, and an agent whose program is not installed is not offered. Their
+models are asked from the installed programs when the server starts, so a new model appears after
+updating the program and restarting the server. No API key is needed. If Claude Code does not
+answer, the panel offers `opus`, `sonnet`, `haiku` and `fable`.
 
 `agent.json` at the root of the repository (ignored by Git) overrides this, key by key. For
 instance, to start with agy, shorten Claude's model list and add an agent of your own:
@@ -70,8 +72,9 @@ An agent has these keys. Only `command` is needed for a new one.
   id, which the stream-json output of Claude Code and agy both do. Without one, a reply
   restarts the command with the first request and the new message.
 - `model` (`"--model {model}"`) and `effort` (`"--effort {effort}"`) are added with the value
-  chosen in the panel, among `models` (or the first column of `models_command`'s output) and
-  `efforts`. "Default" adds nothing.
+  chosen in the panel, among `models` and `efforts`. Instead of
+  `models`, `models_command` can print one `id<tab>name` line per model. A `models` list in
+  `agent.json` replaces the one Claude Code or agy gives. "Default" adds nothing.
 - `label` is the name shown in the panel, and `"agents": { "agy": null }` hides an agent.
 
 The top-level `prompt` replaces the request sent to every agent. Its placeholders are

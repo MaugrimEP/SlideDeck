@@ -553,10 +553,10 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   function sendRow(holder, key) {
     const pick = picked();
     if (!agents.available || !pick || holder?.agent) return "";
-    const options = (values, current, none) =>
-      [`<option value="">${none}</option>`, ...values.map((v) => `<option value="${escape(v)}"${v === current ? " selected" : ""}>${escape(v)}</option>`)].join("");
+    const options = (values, current, none, labels = {}) =>
+      [`<option value="">${none}</option>`, ...values.map((v) => `<option value="${escape(v)}"${v === current ? " selected" : ""}>${escape(labels[v] ?? v)}</option>`)].join("");
     const agent = `<select data-pick="agent" title="${t("review.agent.which")}">${agents.list.map((a) => `<option value="${a.id}"${a.id === pick.agent.id ? " selected" : ""}>${escape(a.label)}</option>`).join("")}</select>`;
-    const model = pick.agent.models.length ? `<select data-pick="model" title="${t("review.agent.model")}">${options(pick.agent.models, pick.model, t("review.agent.defaultModel"))}</select>` : "";
+    const model = pick.agent.models.length ? `<select data-pick="model" title="${t("review.agent.model")}">${options(pick.agent.models, pick.model, t("review.agent.defaultModel"), pick.agent.modelLabels)}</select>` : "";
     const effort = pick.agent.efforts.length ? `<select data-pick="effort" title="${t("review.agent.effort")}">${options(pick.agent.efforts, pick.effort, t("review.agent.defaultEffort"))}</select>` : "";
     return `<div class="rv-row rv-send-row">${agent}${model}${effort}<button class="rv-send" data-send="${key}" title="${t("review.send")}">${t("review.sendShort")}</button></div>`;
   }
@@ -575,7 +575,7 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
   /** "claude · opus · high", shown next to the status of a job. */
   function jobTag(job) {
     const label = agents.list.find((a) => a.id === job.agent)?.label ?? job.agent ?? "";
-    return [label, job.model, job.effort].filter(Boolean).join(" · ");
+    return [label, job.modelLabel || job.model, job.effort].filter(Boolean).join(" · ");
   }
 
   function statusLabel(job) {
@@ -695,8 +695,8 @@ export function createReview(stage, { names, goto, onLayout, onChange = () => {}
     } catch {
       return;
     }
-    // The models of an agent can arrive later (agy lists them in the background).
-    const offer = agents.list.map((a) => `${a.id}:${a.models.length}`);
+    // The models of an agent can arrive later (they are listed in the background).
+    const offer = agents.list.map((a) => `${a.id}:${a.models.join("|")}`);
     const signature = [agents.available, ...offer, ...[...agents.jobs.values()].map((j) => `${j.id}:${j.status}`)].join();
     if (signature !== agents.signature) {
       // A status changed: items move between groups and leave or come back on the slide.
