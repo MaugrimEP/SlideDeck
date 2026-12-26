@@ -30,11 +30,12 @@ svg [data-v] {
   left: 0;
   top: 0;
   z-index: 900;
+  width: max-content; /* the same width near the right edge */
   max-width: 560px;
   padding: 14px 22px;
   border: 2px solid var(--blue);
   border-radius: 12px;
-  background: var(--paper);
+  background: color-mix(in srgb, var(--paper) var(--tip-opacity, 92%), transparent);
   color: var(--ink);
   box-shadow: 0 12px 28px color-mix(in srgb, var(--ink) 16%, transparent);
   pointer-events: none;

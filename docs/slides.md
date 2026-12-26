@@ -155,6 +155,17 @@ label(root, `The state ${v("h")} is updated`, 960, 300);   // in a text
 tex(`${vt("h_v", "h")} = \\sigma(W x_v)`);                  // inside a formula
 ```
 
+A click on a symbol keeps its tooltip open, and several can stay open side by side. A second
+click on the symbol closes its own, while a click elsewhere or another slide closes them all. A
+second argument changes the defaults.
+
+```js
+defineVariables(VARS, {
+  pin: true,       // false: the tooltip only shows on hover
+  opacity: 0.92,   // background, from 0 (transparent) to 1 (opaque), the text stays opaque
+});
+```
+
 An entry can give `math` in place of `sym` and `dim` when "symbol ∈ space" does not fit. Any
 other element becomes hoverable with a `data-v="h"` attribute.
 
