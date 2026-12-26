@@ -19,6 +19,7 @@ SlideDeck/
 ├── deck/                 # moteur partagé, sans compilation
 │   ├── deck.js, manifest.js, mount.js     navigation, lecture de slides.json, rendu d'une slide
 │   ├── components.js, theme.css, themes/  composants des slides et modèles (madrid, forest…)
+│   ├── tooltip.js, tooltip.css            symboles expliqués au survol (facultatif)
 │   ├── scene.js                           slides décrites en JSON
 │   ├── live.js                            mise à jour sur place quand un fichier change
 │   ├── editor*.js, editor.css             éditeur visuel (touche i) : slides, canevas, couleurs
@@ -65,6 +66,10 @@ SlideDeck/
 - Fonction utile à une seule présentation : `helpers.js` dans son dossier.
 - Fonction réutilisée par plusieurs présentations : `deck/components.js`.
   Chercher avant de créer, **réutiliser avant de dupliquer**, API courte et explicite.
+- Le tableau « Which tool for what » de `docs/slides.md` donne l'outil à utiliser pour chaque
+  besoin (citation, formule, symbole expliqué au survol…). Le consulter avant d'écrire du
+  nouveau code, et suivre les critères qui le suivent pour décider si un code monte dans `deck/`.
+  Tout ajout à `deck/` utile aux slides reçoit une ligne dans ce tableau.
 - Les imports du moteur passent par l'alias `deck/` (`import { pause } from "deck/deck.js"`).
 - **Langue : le code est en anglais.** Identifiants, commentaires, docstrings, messages
   de la ligne de commande, journaux et messages de commit s'écrivent en anglais, dans `deck/`,

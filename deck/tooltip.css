@@ -1,0 +1,64 @@
+/* Hoverable symbols and their tooltip, see tooltip.js. */
+.var-dim {
+  display: inline-block;
+  border-bottom: 2px dotted color-mix(in srgb, var(--blue) 70%, transparent);
+  border-radius: 3px;
+  padding: 0 2px;
+  cursor: help;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.var-dim:hover,
+.var-dim.is-active {
+  background: var(--blue-fill);
+  border-bottom-color: var(--blue);
+}
+
+/* The full-frame canvas is stacked above earlier HTML (subtitle) and must not block its hover. */
+svg.canvas {
+  pointer-events: none;
+}
+
+svg [data-v] {
+  cursor: help;
+  pointer-events: auto;
+}
+
+/* Tooltip, in stage pixels */
+.dim-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 900;
+  max-width: 560px;
+  padding: 14px 22px;
+  border: 2px solid var(--blue);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--ink) 16%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -100%) translateY(-14px);
+}
+
+.dim-tip.below {
+  transform: translate(-50%, 0) translateY(16px);
+}
+
+.dim-tip.visible {
+  opacity: 1;
+}
+
+.dim-tip-math {
+  font-size: 28px;
+  line-height: 1.25;
+  color: var(--blue);
+}
+
+.dim-tip-desc {
+  margin-top: 4px;
+  font-size: 22px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}

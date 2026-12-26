@@ -4,6 +4,40 @@
 
 <img src="images/demo-src.gif" alt="A slide explaining the SRC pooling framework, step by step" width="100%">
 
+## Which tool for what
+
+Look here before writing something new. Everything listed is already in the engine.
+
+| To show | Use |
+| --- | --- |
+| A citation | BibTeX in `references.bib`, with `cite()`, `citet()` or `footcite()` ([Citations](#citations)) |
+| The list of references | `references()` on the last slide |
+| A formula | KaTeX, with `tex()` in code or `$…$` in a scene |
+| A symbol explained on hover | `v()` and `vt()` from `deck/tooltip.js` ([Hoverable symbols](#hoverable-symbols)) |
+| An animation | a GSAP timeline, with `pause(tl)` where the speaker stops |
+| A diagram, a graph, arrows | SVG, with `canvas()`, `svg()` and `arrow()` |
+| A title, bullets, a box | `title()`, `cover()`, `bullets()`, `box()` |
+| A table | a `table` element in a [scene](#a-slide-described-as-data) |
+| A slide to retouch by hand | a scene, made in the [editor](editor.md) |
+| Colours and fonts | the tokens of the theme, never a fixed value |
+
+Data charts, highlighted code and video have no shared tool yet.
+
+### What goes in the shared library
+
+Code starts in the `helpers.js` of its presentation, and moves to `deck/` when it passes all
+four tests.
+
+1. A second presentation needs it, or it is generic and hard to write again.
+2. It holds nothing about the subject of a talk. The content stays in the presentation, which
+   passes it as an argument.
+3. It can be explained in one sentence and takes few parameters.
+4. It uses the theme tokens, so that it works with every template.
+
+Building blocks used by most talks go in `deck/components.js`, and an optional feature gets its
+own file, as `deck/tooltip.js` does. Add a line to the table above in both cases. Older talks
+use the shared code too, so a change there must keep them working.
+
 ## A presentation
 
 ```text
@@ -94,6 +128,35 @@ Beamer theme), Metropolis, Moloch (Typst Tomorrow Light), Swiss, Midnight, Auror
 Neo-brutalist, Blueprint, Chalkboard, Nord and Forest (research meetings). A template is a stylesheet in
 [`deck/themes/`](../deck/themes) that redefines the colour and font tokens of
 [`deck/theme.css`](../deck/theme.css).
+
+## Hoverable symbols
+
+A symbol can show the space it lives in and a short description when the pointer is over it.
+Link the stylesheet in `index.html`, after the theme.
+
+```html
+<link rel="stylesheet" href="/deck/tooltip.css" />
+```
+
+Then give the dictionary of the talk in its `helpers.js`, and import `v` and `vt` from there in
+the slides.
+
+```js
+import { defineVariables } from "deck/tooltip.js";
+export { v, vt } from "deck/tooltip.js";
+
+defineVariables({
+  h: { sym: "h_v", dim: "\\mathbb{R}^{d}", desc: "Hidden state of node v" },
+});
+```
+
+```js
+label(root, `The state ${v("h")} is updated`, 960, 300);   // in a text
+tex(`${vt("h_v", "h")} = \\sigma(W x_v)`);                  // inside a formula
+```
+
+An entry can give `math` in place of `sym` and `dim` when "symbol ∈ space" does not fit. Any
+other element becomes hoverable with a `data-v="h"` attribute.
 
 ## Citations
 
