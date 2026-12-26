@@ -11,6 +11,35 @@ sort, grid or list, **stars**, **tags**, **archive**, **duplicate**, **delete** 
 details…** for the title, description, date and venue of the talk. The **Upcoming** view lists
 dated talks, closest first, and the **Bibliography** view manages the shared references.
 
+### Folders and tags
+
+**Folders** say where a presentation lives (a course, a project), and **tags** cut across them
+(a topic, a language, "to redo"). A presentation sits in one folder, of any depth, and has as
+many tags as needed.
+
+- The **Folders** section of the side bar holds the folder tree. Its **+** creates a folder at
+  the top level, and the **⋯** of a folder creates a subfolder, renames it, moves it or deletes
+  it. Deleting a folder moves its content into the parent folder, never deleting a file.
+- Opening a folder shows its subfolders as tiles, then its presentations. **Unfiled** lists the
+  presentations that have no folder.
+- To move a presentation, drag its card onto a folder of the side bar, a folder tile or a part
+  of the folder path in the title. A closed folder opens when the card hovers it. **Move to…**
+  in the card's menu does the same from a searchable list, where typing a new name creates the
+  folder (`Teaching/M1` for a subfolder). Folders are dragged the same way.
+- To move several presentations at once, tick their box (top left of the thumbnail), or click
+  cards with Shift held for a range. While some are selected, a click on a card adds or removes
+  it. Drag one of them, or use **Move to…** in the bar at the bottom of the page. `Esc` clears
+  the selection.
+- Every move can be undone from the message that confirms it.
+- Tags combine. Picking several keeps the presentations that have all of them, and the side bar
+  only shows the tags of the current folder or view, with what each one would leave. Inside a
+  folder, a search or a tag also looks into the subfolders, and each card then shows its folder.
+- A new presentation created while a folder is open goes into that folder.
+
+Folders are virtual and the files never move. The folder of a presentation is written in its
+`meta.json` (`"folder": "Teaching/M1 Graphs"`), and `presentations/folders.json` keeps the
+folders you created, empty ones included.
+
 On the first visit, a welcome window presents SlideDeck and its editor, then offers a **guided
 tour** of the home page that continues inside a presentation. The **?** button at the bottom
 left (or the `?` key) opens it again. The moon switches the interface between light and dark,

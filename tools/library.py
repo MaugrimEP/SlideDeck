@@ -3,12 +3,17 @@
 Presentations live in `presentations/<year>/<name>`, and the bundled examples in
 `examples/<name>` (shown, edited, duplicated and deleted the same way).
 
-Each presentation keeps its library details (tags, archive, star, description, date, venue)
-in `meta.json`, next to its `index.html`: they follow the folder if it is moved.
+Each presentation keeps its library details (tags, archive, star, description, date, venue,
+library folder) in `meta.json`, next to its `index.html`, so they follow it if it is moved.
+
+Library folders are virtual. A presentation's `folder` is a path such as "Teaching/M1 Graphs",
+of any depth, and its files never move on the disk. `presentations/folders.json` keeps the
+folders the user created, so that an empty folder stays until it is deleted.
 """
 
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -27,6 +32,8 @@ THUMB_LIMIT = 8_000_000
 SKIPPED = {".inspection", "export", "feedback.json", "notes.json", "__pycache__"}
 NAME = re.compile(r"^[a-z0-9][a-z0-9_]*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+FOLDERS = PRESENTATIONS / "folders.json"
+FOLDER_NAME_LIMIT = 80
 
 
 def folder_of(path: str) -> Path | None:
@@ -36,6 +43,13 @@ def folder_of(path: str) -> Path | None:
     if not inside or not (folder / "index.html").is_file():
         return None
     return folder
+
+
+def write_json(target: Path, data: Any) -> None:
+    """Writes JSON through a temporary file, so that a reader never sees it half written."""
+    temporary = target.with_name(f".{target.name}.tmp")
+    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    os.replace(temporary, target)
 
 
 def read_meta(folder: Path) -> dict[str, Any]:
@@ -106,6 +120,7 @@ def entries() -> list[dict[str, Any]]:
                 "description": meta.get("description", ""),
                 "date": meta.get("date", ""),
                 "venue": meta.get("venue", ""),
+                "folder": str(meta.get("folder", "")),
             }
         )
     engine = engine_version()
@@ -185,9 +200,12 @@ def update(data: dict[str, Any]) -> dict[str, Any]:
         if value and not DATE.match(value):
             raise ValueError("invalid date (YYYY-MM-DD)")
         meta["date"] = value
+    if "folder" in data:
+        meta["folder"] = clean_folder(data["folder"])
+        remember_folders([meta["folder"]])
     if str(data.get("title", "")).strip():
         set_title(folder, str(data["title"]).strip()[:120])
-    (folder / META).write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    write_json(folder / META, meta)
     return next(e for e in entries() if e["path"] == folder.relative_to(ROOT).as_posix())
 
 
@@ -202,9 +220,12 @@ def create(data: dict[str, Any]) -> str:
     for key in ("title", "theme", "author"):
         if str(data.get(key, "")).strip():
             command += [f"--{key}", str(data[key]).strip()[:120]]
+    shelf = clean_folder(data.get("folder", ""))
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     if result.returncode != 0:
         raise ValueError(result.stderr.strip() or result.stdout.strip() or "new.py failed")
+    if shelf:
+        update({"path": path, "folder": shelf})
     return path
 
 
@@ -226,7 +247,7 @@ def duplicate(data: dict[str, Any]) -> str:
     )
     meta = read_meta(target)
     meta.pop("archived", None)
-    (target / META).write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    write_json(target / META, meta)
     return target.relative_to(ROOT).as_posix()
 
 
@@ -241,3 +262,144 @@ def delete(data: dict[str, Any]) -> str:
     if year not in (PRESENTATIONS, EXAMPLES) and not any(year.iterdir()):
         year.rmdir()
     return path
+
+
+# ---------- library folders ----------
+
+
+def clean_folder(value: Any) -> str:
+    """A folder path ("A/B/C", or "" for the top level) with its names trimmed and checked."""
+    text = str(value or "").strip().strip("/")
+    if not text:
+        return ""
+    names = [name.strip() for name in text.split("/")]
+    for name in names:
+        if not name or name in (".", "..") or len(name) > FOLDER_NAME_LIMIT:
+            raise ValueError(f"invalid folder name: {name!r}")
+    return "/".join(names)
+
+
+def parent_of(folder: str) -> str:
+    return folder.rpartition("/")[0]
+
+
+def inside(folder: str, ancestor: str) -> bool:
+    """Whether `folder` is `ancestor` or one of its subfolders."""
+    return folder == ancestor or folder.startswith(ancestor + "/")
+
+
+def declared() -> list[str]:
+    try:
+        data = json.loads(FOLDERS.read_text())
+        return [clean_folder(f) for f in data.get("folders", []) if str(f).strip()]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def write_declared(folders: list[str]) -> None:
+    PRESENTATIONS.mkdir(parents=True, exist_ok=True)
+    unique = sorted(set(filter(None, folders)), key=str.casefold)
+    write_json(FOLDERS, {"folders": unique})
+
+
+def remember_folders(folders: list[str]) -> None:
+    """Keeps these folders even once emptied."""
+    known = declared()
+    if any(f and f not in known for f in folders):
+        write_declared(known + list(folders))
+
+
+def all_folders(items: list[dict[str, Any]] | None = None) -> list[str]:
+    """Every folder, created or used, with all their parents."""
+    items = entries() if items is None else items
+    found = set()
+    for folder in declared() + [item["folder"] for item in items]:
+        while folder:
+            found.add(folder)
+            folder = parent_of(folder)
+    return sorted(found, key=str.casefold)
+
+
+def library() -> dict[str, Any]:
+    """Home page data: the presentations and the folders."""
+    items = entries()
+    return {"items": items, "folders": all_folders(items)}
+
+
+def set_folders(change: dict[str, str]) -> None:
+    """Rewrites the folder of the presentations listed in `change` (path → new folder)."""
+    for path, target in change.items():
+        folder = folder_of(path)
+        if folder is None:
+            continue
+        meta = read_meta(folder)
+        meta["folder"] = target
+        write_json(folder / META, meta)
+
+
+def move(data: dict[str, Any]) -> dict[str, Any]:
+    """Moves presentations ({paths, folder}) into a library folder ("" for the top level)."""
+    target = clean_folder(data.get("folder", ""))
+    paths = [str(p) for p in data.get("paths", [])]
+    if not paths or any(folder_of(p) is None for p in paths):
+        raise ValueError("presentation not found")
+    remember_folders([target])
+    set_folders(dict.fromkeys(paths, target))
+    return library()
+
+
+def create_folder(data: dict[str, Any]) -> dict[str, Any]:
+    folder = clean_folder(data.get("folder", ""))
+    if not folder:
+        raise ValueError("invalid folder name")
+    if folder in all_folders():
+        raise ValueError(f"the folder {folder!r} already exists")
+    remember_folders([folder])
+    return library()
+
+
+def rename_folder(data: dict[str, Any]) -> dict[str, Any]:
+    """Renames or moves a folder ({folder, to}) with its subfolders and presentations."""
+    source = clean_folder(data.get("folder", ""))
+    target = clean_folder(data.get("to", ""))
+    if not source or not target:
+        raise ValueError("invalid folder name")
+    if source == target:
+        return library()
+    if inside(target, source):
+        raise ValueError("a folder cannot go inside itself")
+    items = entries()
+    existing = all_folders(items)
+    if source not in existing:
+        raise ValueError(f"no folder {source!r}")
+    if target in existing:
+        raise ValueError(f"the folder {target!r} already exists")
+
+    def moved(folder: str) -> str:
+        return target + folder[len(source) :] if inside(folder, source) else folder
+
+    write_declared([moved(f) for f in declared()] + [target])
+    set_folders({i["path"]: moved(i["folder"]) for i in items if inside(i["folder"], source)})
+    return library()
+
+
+def delete_folder(data: dict[str, Any]) -> dict[str, Any]:
+    """Deletes a folder: its presentations and subfolders go up into its parent folder.
+
+    Nothing is deleted on the disk.
+    """
+    source = clean_folder(data.get("folder", ""))
+    if not source:
+        raise ValueError("invalid folder name")
+    parent = parent_of(source)
+
+    def lifted(folder: str) -> str:
+        if not inside(folder, source):
+            return folder
+        rest = folder[len(source) + 1 :]
+        return "/".join(filter(None, [parent, rest]))
+
+    items = entries()
+    write_declared([lifted(f) for f in declared() if f != source])
+    set_folders({i["path"]: lifted(i["folder"]) for i in items if inside(i["folder"], source)})
+    return library()

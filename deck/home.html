@@ -41,7 +41,12 @@
         <span data-i18n="home.new">New presentation</span>
       </button>
       <nav class="hm-views"></nav>
-      <h3>Tags</h3>
+      <div class="hm-side-head" data-drop="">
+        <h3 data-i18n="home.folders">Folders</h3>
+        <button class="hm-icon" data-action="new-folder" title="New folder" data-i18n-title="home.newFolder" aria-label="New folder" data-i18n-aria-label="home.newFolder"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 6v12M6 12h12" /></svg></button>
+      </div>
+      <nav class="hm-tree"></nav>
+      <h3 data-i18n="home.tags">Tags</h3>
       <nav class="hm-tags"></nav>
       <div class="hm-foot-actions">
         <button class="hm-round hm-help" data-action="help" title="Help and guided tour" data-i18n-title="home.help" aria-label="Help and guided tour" data-i18n-aria-label="home.help">?</button>
@@ -68,12 +73,22 @@
         </div>
       </header>
       <h1 class="hm-title"></h1>
+      <section class="hm-folders" hidden></section>
       <section class="hm-cards"></section>
       <p class="hm-empty" hidden></p>
       <section class="hm-bib" hidden></section>
     </main>
 
     <div class="hm-menu" hidden></div>
+    <div class="hm-picker" hidden></div>
+    <div class="hm-ghost" aria-hidden="true"></div>
+
+    <div class="hm-selbar" hidden>
+      <span class="hm-selcount"></span>
+      <button class="hm-primary" data-action="select-move"><svg viewBox="0 0 24 24" width="17" height="17"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" /></svg><span data-i18n="home.moveTo">Move to…</span></button>
+      <button data-action="select-all" data-i18n="home.selectAll">Select all</button>
+      <button class="hm-icon" data-action="select-clear" title="Clear the selection" data-i18n-title="home.clearSelection" aria-label="Clear the selection" data-i18n-aria-label="home.clearSelection">×</button>
+    </div>
 
     <div class="hm-modal hm-create" hidden>
       <form class="hm-dialog hm-dialog-wide">
@@ -124,6 +139,31 @@
         <div class="hm-actions">
           <button type="button" data-action="cancel" data-i18n="home.cancel">Cancel</button>
           <button type="submit" class="hm-primary hm-danger" data-i18n="home.deleteConfirm">Delete permanently</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="hm-modal hm-folderdlg" hidden>
+      <form class="hm-dialog">
+        <h2></h2>
+        <label><span data-i18n="home.folderName">Folder name</span><input name="name" required maxlength="80" autocomplete="off" /></label>
+        <p class="hm-path"></p>
+        <p class="hm-error"></p>
+        <div class="hm-actions">
+          <button type="button" data-action="cancel" data-i18n="home.cancel">Cancel</button>
+          <button type="submit" class="hm-primary"></button>
+        </div>
+      </form>
+    </div>
+
+    <div class="hm-modal hm-folderdelete" hidden>
+      <form class="hm-dialog">
+        <h2></h2>
+        <p class="hm-warning hm-info hm-folderdelete-body"></p>
+        <p class="hm-error"></p>
+        <div class="hm-actions">
+          <button type="button" data-action="cancel" data-i18n="home.cancel">Cancel</button>
+          <button type="submit" class="hm-primary hm-danger" data-i18n="home.folderDeleteConfirm">Delete the folder</button>
         </div>
       </form>
     </div>

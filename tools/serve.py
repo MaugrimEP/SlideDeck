@@ -382,6 +382,8 @@ class DeckHandler(SimpleHTTPRequestHandler):
             super().do_GET()
         elif path == "/__library":
             send_json(self, library.entries())
+        elif path == "/__folders":
+            send_json(self, library.library())
         elif path == "/__bib":
             send_json(self, bib.payload())
         elif path.startswith("/__template/"):
@@ -484,7 +486,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
 
     def library_post(self, action: str) -> None:
-        """Home page: tags / archive / star / details, creation, duplication and deletion."""
+        """Home page: details, creation, duplication, deletion, library folders and moves."""
         try:
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if action == "update":
@@ -495,6 +497,14 @@ class DeckHandler(SimpleHTTPRequestHandler):
                 send_json(self, {"path": library.duplicate(data)})
             elif action == "delete":
                 send_json(self, {"path": library.delete(data)})
+            elif action == "move":
+                send_json(self, library.move(data))
+            elif action == "folder-new":
+                send_json(self, library.create_folder(data))
+            elif action == "folder-rename":
+                send_json(self, library.rename_folder(data))
+            elif action == "folder-delete":
+                send_json(self, library.delete_folder(data))
             else:
                 self.send_error(404)
         except ValueError as error:

@@ -11,6 +11,10 @@
 </p>
 
 <p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
+
+<p align="center">
   <img src="docs/images/demo-topk.gif" alt="An animated slide: node scores are sorted and the top-k nodes are kept" width="800">
 </p>
 
@@ -109,6 +113,14 @@ presentations/   your presentations and references.bib (ignored by Git, keep it 
 docs/            documentation and images
 ```
 
+## Branches and tests
+
+`main` is the stable branch, the one to clone. Development happens on `dev`, which also
+carries a test suite (`tests/`, on `dev` only). It drives the app in Chromium and Firefox,
+from the home page to the editor and the exports, and checks for instance that an exported
+HTML file still plays offline. `dev` is merged into `main` only once these tests pass, with
+`tests/release.sh` ([details](https://github.com/hugo-hamon/SlideDeck/blob/dev/tests/README.md)).
+
 ## Roadmap
 
 - **MCQ / quiz slides**, a slide type for multiple-choice questions.
@@ -120,3 +132,8 @@ docs/            documentation and images
 Built on [GSAP](https://gsap.com), [KaTeX](https://katex.org),
 [EB Garamond](https://fonts.google.com/specimen/EB+Garamond) and
 [Playwright](https://playwright.dev) (captures and GIF export).
+
+## License
+
+SlideDeck is released under the [MIT license](LICENSE). GSAP, KaTeX and EB Garamond, loaded
+from a CDN, keep their own licenses.

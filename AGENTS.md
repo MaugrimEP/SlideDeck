@@ -31,17 +31,19 @@ SlideDeck/
 ├── tools/                # serve.py (aperçu, accueil, écritures de l'éditeur), slidedeck + tray.py (lanceur),
 │                         # library.py, new.py, capture.py, review.py, gif.py, bib.py
 ├── docs/                 # documentation détaillée (éditeur, slides, présentation, agents, installation)
+├── tests/                # tests pytest + Playwright et tests/release.sh (branche dev uniquement)
 ├── templates/presentation/
 ├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)
 └── presentations/        # ignoré par Git (dépôt privé à part)
     ├── references.bib    # bibliographie BibTeX commune à toutes les présentations
+    ├── folders.json      # dossiers de la page d'accueil (virtuels, les fichiers ne bougent pas)
     └── <année>/<nom_en_snake_case>/
         ├── index.html        # page, thème, polices, puis startDeck()
         ├── slides.json       # ordre des slides et pied de page
         ├── pages/*.js        # une slide par fichier (code)
         ├── pages/*.json      # ou une slide décrite en données (scène)
         ├── assets/           # images, données (si nécessaire)
-        ├── meta.json         # tags, archive, favori, description, date, lieu (page d'accueil)
+        ├── meta.json         # dossier, tags, archive, favori, description, date, lieu (accueil)
         ├── notes.json        # notes de l'orateur (vue présentateur), clé « nomDeSlide#rang »
         └── README.md         # intention, public, commandes
 ```
@@ -233,6 +235,9 @@ notes ponctuelles, note générale par slide. Tout est dans `<présentation>/fee
 
 - Le storyboard a été **réellement inspecté** et `report.json` ne signale ni erreur ni hors-cadre.
 - Chaque étape a un début, une fin et un temps d'observation pertinent.
+- Sur la branche `dev`, si `deck/` ou `tools/` change, lancer `.venv/bin/python -m pytest tests`
+  (voir `tests/README.md`) et ajouter un test pour une régression corrigée. Le dossier `tests/`
+  n'existe que sur `dev`, et `tests/release.sh` est le seul chemin de `dev` vers `main`.
 - Si `deck/` change, recapturer au moins une autre présentation qui l'utilise, et mettre à
   jour la page de `docs/` concernée si le comportement visible change.
 - Python : `ruff format .` et `ruff check .`.

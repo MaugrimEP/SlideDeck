@@ -17,11 +17,14 @@
 
 html,
 body {
-  height: 100%;
   margin: 0;
 }
 
+html { height: 100%; }
+
+/* At least the window's height, and growing with the cards: the side bar stays in view. */
 body {
+  min-height: 100%;
   display: grid;
   grid-template-columns: 260px 1fr;
   background: var(--page);
@@ -477,3 +480,272 @@ kbd {
 .hm-sun { display: none; }
 :root[data-ui="dark"] .hm-sun { display: block; }
 :root[data-ui="dark"] .hm-moon { display: none; }
+
+/* ---------- library folders ---------- */
+
+.hm-side-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 4px; border-radius: 10px; }
+.hm-side-head h3 { margin: 0 10px; }
+.hm-side-head .hm-icon { width: 26px; height: 26px; }
+
+.hm-tree { display: flex; flex-direction: column; }
+
+.hm-frow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: calc(var(--depth) * 14px);
+  border-radius: 10px;
+}
+
+.hm-frow:hover { background: var(--u-hover); }
+.hm-frow.on { background: var(--accent-soft); color: var(--accent); }
+.hm-frow.on .hm-fname { font-weight: 600; }
+.hm-frow[data-only-drag] { display: none; }
+body.hm-dragging .hm-frow[data-only-drag] { display: flex; }
+
+.hm-twisty {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.hm-twisty svg { transition: transform 0.15s; }
+.hm-twisty.open svg { transform: rotate(90deg); }
+
+.hm-fname {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.hm-fname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-fname svg { color: var(--muted); }
+.hm-frow.on .hm-fname svg { color: var(--accent); }
+.hm-frow small { margin-left: auto; padding-right: 8px; color: var(--muted); }
+
+.hm-fmore {
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+}
+
+.hm-frow:hover .hm-fmore { display: grid; }
+.hm-frow:hover small { display: none; }
+.hm-fmore:hover { background: var(--u-sunken); color: var(--text); }
+
+/* Drag and drop: every folder shows it can take the drop, the one under the pointer lights up. */
+body.hm-dragging .hm-tree { outline: 1px dashed var(--u-border-strong); outline-offset: 2px; border-radius: 10px; }
+body.hm-dragging .hm-frow:hover { background: none; }
+body.hm-dragging .hm-fmore { display: none !important; }
+body.hm-dragging .hm-frow small { display: block !important; }
+.drop-on,
+body.hm-dragging .drop-on:hover { background: var(--accent-soft) !important; box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.dragged { opacity: 0.45; }
+
+.hm-frow.flash { animation: hm-flash 1.6s ease-out; }
+
+.hm-ghost {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 8px 14px;
+  border-radius: 99px;
+  background: var(--u-accent-fill);
+  color: var(--u-on-accent);
+  font: 600 13px var(--ui);
+  white-space: nowrap;
+}
+
+.hm-ghost span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- title: folder path and tag filters ---------- */
+
+.hm-title { flex-wrap: wrap; }
+.hm-title-icon { display: grid; color: var(--muted); }
+.hm-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.hm-crumbs > span[data-drop] { padding: 2px 6px; border-radius: 8px; }
+.hm-crumb { padding: 2px 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-weight: 600; }
+.hm-crumb:hover { background: var(--u-hover); color: var(--text); }
+.hm-sep { display: grid; color: var(--u-faint); }
+.hm-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; }
+.hm-filter button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: 13px; }
+.hm-filter b { opacity: 0.6; font-weight: 400; }
+.hm-filter button:hover b { opacity: 1; }
+.hm-link { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+
+/* ---------- folder tiles ---------- */
+
+.hm-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 22px; }
+
+.hm-ftile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--u-bg);
+  color: var(--text);
+  text-align: left;
+}
+
+.hm-ftile:hover { border-color: var(--u-border-strong); background: var(--u-row); }
+.hm-ftile > svg { color: var(--accent); }
+.hm-ftile span { display: flex; flex-direction: column; min-width: 0; }
+.hm-ftile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-ftile small { color: var(--muted); }
+.hm-ftile-new { border-style: dashed; color: var(--muted); }
+.hm-ftile-new > svg { color: var(--muted); }
+.hm-ftile-new:hover { border-color: var(--accent); color: var(--accent); }
+.hm-ftile-new:hover > svg { color: var(--accent); }
+
+/* ---------- card: folder, selection ---------- */
+
+.hm-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  padding: 0 7px 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--u-sunken);
+  color: var(--u-text-soft);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hm-where:hover { background: var(--accent-soft); color: var(--accent); }
+.hm-card[draggable="true"] { cursor: grab; }
+.hm-card a, .hm-card button { cursor: pointer; }
+
+.hm-select {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--u-border-strong);
+  border-radius: 8px;
+  background: var(--u-bg);
+  color: transparent;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.hm-card:hover .hm-select,
+.hm-cards.selecting .hm-select { opacity: 1; }
+.hm-select:hover { border-color: var(--accent); }
+.hm-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.hm-card.selected .hm-select { border-color: var(--accent); background: var(--u-accent-fill); color: var(--u-on-accent); }
+.hm-cards.selecting .hm-card { cursor: default; }
+.hm-cards.selecting .hm-card:hover { transform: none; }
+
+.hm-selbar {
+  position: fixed;
+  bottom: 24px;
+  left: calc(50% + 130px);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 18px;
+  border-radius: 14px;
+  background: var(--u-bg);
+  box-shadow: 0 18px 50px var(--u-shadow), 0 0 0 1px var(--u-ring);
+  transform: translateX(-50%);
+}
+
+.hm-selcount { margin-right: 6px; font-weight: 600; white-space: nowrap; }
+.hm-selbar .hm-primary { padding: 8px 14px; }
+.hm-selbar > button:not(.hm-primary):not(.hm-icon) { padding: 8px 12px; border: 1px solid var(--u-border); border-radius: 10px; background: var(--u-bg); white-space: nowrap; }
+.hm-selbar .hm-icon { font-size: 20px; }
+
+/* The selection bar takes the toast's place: the toast goes above it. */
+body:has(.hm-selbar:not([hidden])) .hm-toast { bottom: 88px; }
+
+/* ---------- folder picker ("Move to…") ---------- */
+
+.hm-picker {
+  position: fixed;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--u-bg);
+  box-shadow: 0 18px 50px rgba(10, 15, 30, 0.2), 0 0 0 1px var(--u-ring);
+}
+
+.hm-picker input {
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--u-border);
+  border-radius: 9px;
+  outline: 0;
+  background: var(--u-row);
+  color: var(--u-text);
+}
+
+.hm-picker input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.hm-picklist { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+
+.hm-picklist button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px calc(10px + var(--depth) * 16px);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+
+.hm-picklist button svg { color: var(--muted); }
+.hm-picklist button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-picklist button small { margin-left: auto; color: var(--muted); font-size: 12px; }
+.hm-picklist button.active { background: var(--accent-soft); color: var(--accent); }
+.hm-picklist button.active svg { color: var(--accent); }
+.hm-picklist button.create { color: var(--accent); }
+.hm-picklist button.create span { white-space: normal; }
+
+/* ---------- toast with "Undo" ---------- */
+
+.hm-toast { display: flex; align-items: center; gap: 14px; }
+.hm-toast[hidden] { display: none; }
+.hm-toast button { padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; }
+
+@media (max-width: 760px) {
+  .hm-selbar { left: 50%; max-width: calc(100vw - 24px); }
+}
