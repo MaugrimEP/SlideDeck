@@ -4,9 +4,9 @@ Each step is replayed at `--fps` frames per second, then held for `--hold` secon
 the speaker paused. Rendering is exact: the page is frozen at each instant (deck.frame),
 independently of the machine's speed.
 
-    .venv/bin/python tools/gif.py presentations/2026/demo              # one GIF per slide
-    .venv/bin/python tools/gif.py presentations/2026/demo --slide 3 5  # chosen slides
-    .venv/bin/python tools/gif.py presentations/2026/demo --combined   # all in one GIF
+    .venv/bin/python tools/gif.py presentations/demo              # one GIF per slide
+    .venv/bin/python tools/gif.py presentations/demo --slide 3 5  # chosen slides
+    .venv/bin/python tools/gif.py presentations/demo --combined   # all in one GIF
 """
 
 import argparse
@@ -24,9 +24,7 @@ PALETTE_SAMPLES = 8
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export slides as animated GIFs.")
-    parser.add_argument(
-        "project", type=Path, help="presentation folder, e.g. presentations/2026/demo"
-    )
+    parser.add_argument("project", type=Path, help="presentation folder, e.g. presentations/demo")
     parser.add_argument("--slide", type=int, nargs="+", help="slides to export (from 1)")
     parser.add_argument("--fps", type=int, default=25, help="frames per second (default 25)")
     parser.add_argument("--width", type=int, default=960, help="width in px (default 960)")

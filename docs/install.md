@@ -14,7 +14,7 @@ python3 tools/serve.py                            # → http://localhost:8000/
 ```
 
 The server shows the home page, updates the open slides when a file changes and saves what the
-editor, the notes and the feedback write. `python3 tools/serve.py presentations/2026/my_talk`
+editor, the notes and the feedback write. `python3 tools/serve.py presentations/my_talk`
 opens a presentation directly.
 
 > An internet connection is needed while presenting from the server, since GSAP, KaTeX and
@@ -35,7 +35,7 @@ to `~/.bashrc` or `~/.zshrc`. Then, from any folder:
 
 ```bash
 slidedeck                                  # home page, Ctrl+C stops the server
-slidedeck presentations/2026/my_talk       # a presentation, path from the current folder
+slidedeck presentations/my_talk            # a presentation, path from the current folder
 slidedeck --port 8001 --no-open            # other port, no browser
 slidedeck --tray                           # no terminal, an icon in the top bar
 ```

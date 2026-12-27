@@ -65,7 +65,6 @@
         <select class="hm-sort" aria-label="Sort" data-i18n-aria-label="home.sort">
           <option value="modified" data-i18n="home.sortModified">Recently modified</option>
           <option value="title" data-i18n="home.sortTitle">Title</option>
-          <option value="year" data-i18n="home.sortYear">Year</option>
         </select>
         <div class="hm-segment" role="group" aria-label="Layout" data-i18n-aria-label="home.layout">
           <button data-layout="grid" title="Grid" data-i18n-title="home.grid"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg></button>
@@ -94,11 +93,10 @@
       <form class="hm-dialog hm-dialog-wide">
         <h2 data-i18n="home.new">New presentation</h2>
         <label><span data-i18n="home.fieldTitle">Title</span><input name="title" required placeholder="Pooling on graphs" data-i18n-placeholder="home.titlePlaceholder" autocomplete="off" /></label>
-        <div class="hm-fields">
+        <div class="hm-fields hm-fields-even">
           <label><span data-i18n="home.folder">Folder</span><input name="name" required pattern="[a-z0-9][a-z0-9_]*" placeholder="pooling_on_graphs" data-i18n-placeholder="home.folderPlaceholder" autocomplete="off" /></label>
-          <label><span data-i18n="home.sortYear">Year</span><input name="year" required pattern="\d{4}" autocomplete="off" /></label>
+          <label><span data-i18n="home.author">Author</span><input name="author" placeholder="Ada Lovelace" autocomplete="name" /></label>
         </div>
-        <label><span data-i18n="home.author">Author</span><input name="author" placeholder="Ada Lovelace" autocomplete="name" /></label>
         <div class="hm-field">
           <span data-i18n="home.template">Template</span>
           <div class="hm-themes" role="radiogroup"></div>

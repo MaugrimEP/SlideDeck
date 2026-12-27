@@ -34,7 +34,7 @@ def values_for(path: str, title: str, theme: str, author: str = "") -> dict[str,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create a presentation from the template.")
-    parser.add_argument("path", type=Path, help="e.g. presentations/2026/my_course")
+    parser.add_argument("path", type=Path, help="e.g. presentations/my_course")
     parser.add_argument("--title", help="displayed title (default: folder name)")
     parser.add_argument("--theme", default=DEFAULT_THEME, help=f"one of: {', '.join(themes())}")
     parser.add_argument("--author", default="", help="author shown on the title page and footer")

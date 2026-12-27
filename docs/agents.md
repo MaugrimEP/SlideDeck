@@ -11,7 +11,7 @@ SlideDeck is designed to be written with a coding agent (Claude Code, Codex…),
 2. **The agent checks its work.** It captures every step in a headless browser and reads the
    contact sheet and the report (console errors, elements out of frame).
    ```bash
-   .venv/bin/python tools/capture.py presentations/2026/my_talk [--slide N] [--frames 2]
+   .venv/bin/python tools/capture.py presentations/my_talk [--slide N] [--frames 2]
    ```
 3. **You give feedback on the slides.** Press `e`, select text (`v`), circle (`p`) or frame (`r`), and
    comment, then tell the agent *"read my feedback"*.

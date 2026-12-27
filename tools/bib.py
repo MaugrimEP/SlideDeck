@@ -1,12 +1,12 @@
 """Shared bibliography: a `references.bib` file read by the slides and the `b` window.
 
 The file used by a presentation is the nearest `references.bib` among its parent folders,
-so `presentations/references.bib` is shared by every presentation of every year. Slides
+so `presentations/references.bib` is shared by every presentation. Slides
 cite entries with `cite("key")` (deck/components.js), which this module finds by scanning
 the JavaScript sources.
 
-    python3 tools/bib.py presentations/2026/demo            # entries and citations
-    python3 tools/bib.py presentations/2026/demo --add 10.1109/TNNLS.2022.3190922
+    python3 tools/bib.py presentations/demo            # entries and citations
+    python3 tools/bib.py presentations/demo --add 10.1109/TNNLS.2022.3190922
 
 The home page manages the collection's file (presentations/references.bib): where each
 reference is cited (presentation and slide numbers), editing and deletion.
@@ -69,7 +69,7 @@ SYMBOLS = {
 def bib_file(project: Path) -> Path:
     """Nearest references.bib above the presentation, or a new one at the collection root.
 
-    For presentations/2026/demo, the default is presentations/references.bib.
+    For presentations/demo, the default is presentations/references.bib.
     """
     project = project.resolve()
     for folder in [project, *project.parents]:

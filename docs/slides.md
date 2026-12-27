@@ -41,7 +41,7 @@ use the shared code too, so a change there must keep them working.
 ## A presentation
 
 ```text
-presentations/<year>/<name>/
+presentations/<name>/
 ├── index.html      page, theme and fonts, then startDeck()
 ├── slides.json     order of the slides and footer
 ├── pages/          one slide per file, in code (.js) or described as data (.json)
@@ -50,7 +50,7 @@ presentations/<year>/<name>/
 └── notes.json      speaker notes and hidden slides
 ```
 
-`python3 tools/new.py presentations/2026/my_talk --title "My talk" [--theme madrid]` creates
+`python3 tools/new.py presentations/my_talk --title "My talk" [--theme madrid]` creates
 one from a template, as does **New presentation** on the home page.
 
 `slides.json` gives the order of the slides. An entry is a path, or an object for a named

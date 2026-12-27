@@ -33,11 +33,11 @@ SlideDeck/
 ├── docs/                 # documentation détaillée (éditeur, slides, présentation, agents, installation)
 ├── tests/                # tests pytest + Playwright et tests/release.sh (branche dev uniquement)
 ├── templates/presentation/
-├── examples/<nom>/        # exemple livré avec le dépôt (même structure, sans année)
+├── examples/<nom>/        # exemple livré avec le dépôt (même structure)
 └── presentations/        # ignoré par Git (dépôt privé à part)
     ├── references.bib    # bibliographie BibTeX commune à toutes les présentations
     ├── folders.json      # dossiers de la page d'accueil (virtuels, les fichiers ne bougent pas)
-    └── <année>/<nom_en_snake_case>/
+    └── <nom_en_snake_case>/
         ├── index.html        # page, thème, polices, puis startDeck()
         ├── slides.json       # ordre des slides et pied de page
         ├── pages/*.js        # une slide par fichier (code)
@@ -48,7 +48,7 @@ SlideDeck/
         └── README.md         # intention, public, commandes
 ```
 
-- Nouvelle présentation : `python3 tools/new.py presentations/<année>/<nom> --title "…" [--theme madrid]`.
+- Nouvelle présentation : `python3 tools/new.py presentations/<nom> --title "…" [--theme madrid]`.
   Un modèle est une feuille `deck/themes/<id>.css` liée après `theme.css` : elle redéfinit les
   jetons (`--paper`, `--ink`, `--blue`…, `--serif`, `--display`) et restyle `title`, `cover`,
   `bullets`, `box` et le pied de page. Dans une présentation à thème, utiliser ces composants
@@ -200,11 +200,11 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 
 ## 6. Cycle de travail
 
-1. Lancer l'aperçu : `python3 tools/serve.py presentations/<année>/<nom>`.
+1. Lancer l'aperçu : `python3 tools/serve.py presentations/<nom>`.
    Chaque sauvegarde met à jour les slides sur place, à la même étape, sans recharger la page.
    Un liseré vert signale la slide modifiée, un liseré rouge une slide en erreur.
 2. Modifier une slide dans `pages/` (code `.js` ou scène `.json`).
-3. Inspecter : `.venv/bin/python tools/capture.py presentations/<année>/<nom> [--slide N]`,
+3. Inspecter : `.venv/bin/python tools/capture.py presentations/<nom> [--slide N]`,
    puis ouvrir **uniquement** `.inspection/storyboard.jpg` et lire `report.json`
    (erreurs console, éléments hors cadre). `--frames 2` ajoute des images en cours
    d'animation pour juger le mouvement.
@@ -216,7 +216,7 @@ indiscernable d'une slide en code pour la navigation, les exports et `capture.py
 navigateur (touche `e`) : zones entourées au feutre,
 notes ponctuelles, note générale par slide. Tout est dans `<présentation>/feedback.json`.
 
-1. `.venv/bin/python tools/review.py presentations/<année>/<nom>` : affiche le résumé
+1. `.venv/bin/python tools/review.py presentations/<nom>` : affiche le résumé
    (`.inspection/review/review.md`) et produit une capture annotée par étape (`sNN-eNN.png`).
    Ouvrir ces captures : les numéros des annotations y correspondent au résumé.
 2. Chaque annotation donne la slide, l'étape, le commentaire, la zone en px de la scène et

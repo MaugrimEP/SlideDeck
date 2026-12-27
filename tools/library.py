@@ -1,6 +1,6 @@
 """Presentation library for the home page of tools/serve.py.
 
-Presentations live in `presentations/<year>/<name>`, and the bundled examples in
+Presentations live in `presentations/<name>`, and the bundled examples in
 `examples/<name>` (shown, edited, duplicated and deleted the same way).
 
 Each presentation keeps its library details (tags, archive, star, description, date, venue,
@@ -18,7 +18,6 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +36,7 @@ FOLDER_NAME_LIMIT = 80
 
 
 def folder_of(path: str) -> Path | None:
-    """presentations/<year>/<name> or examples/<name> → folder, if it really is a presentation."""
+    """presentations/<name> or examples/<name> → folder, if it really is a presentation."""
     folder = (ROOT / path.strip("/")).resolve()
     inside = PRESENTATIONS in folder.parents or EXAMPLES in folder.parents
     if not inside or not (folder / "index.html").is_file():
@@ -100,14 +99,13 @@ def modified(folder: Path) -> float:
 
 def entries() -> list[dict[str, Any]]:
     out = []
-    indexes = sorted(PRESENTATIONS.glob("*/*/index.html")) + sorted(EXAMPLES.glob("*/index.html"))
+    indexes = sorted(PRESENTATIONS.glob("*/index.html")) + sorted(EXAMPLES.glob("*/index.html"))
     for index in indexes:
         folder = index.parent
         meta = read_meta(folder)
         out.append(
             {
                 "path": folder.relative_to(ROOT).as_posix(),
-                "year": folder.parent.name,
                 "name": folder.name,
                 "title": title_of(folder),
                 "tags": meta.get("tags", []),
@@ -140,7 +138,7 @@ def engine_version() -> float:
 
 
 def thumb_files(path: str) -> tuple[Path, Path]:
-    """Copy and its version file, for a presentation path (presentations/2026/demo)."""
+    """Copy and its version file, for a presentation path (presentations/demo)."""
     name = path.replace("/", "__")
     return THUMBS / f"{name}.html", THUMBS / f"{name}.json"
 
@@ -212,10 +210,9 @@ def update(data: dict[str, Any]) -> dict[str, Any]:
 def create(data: dict[str, Any]) -> str:
     """New presentation from the template (tools/new.py); returns its path."""
     name = str(data.get("name", "")).strip()
-    year = str(data.get("year") or date.today().year).strip()
-    if not NAME.match(name) or not year.isdigit():
+    if not NAME.match(name):
         raise ValueError("invalid folder name (lowercase letters, digits and _)")
-    path = f"presentations/{year}/{name}"
+    path = f"presentations/{name}"
     command = [sys.executable, str(ROOT / "tools" / "new.py"), path]
     for key in ("title", "theme", "author"):
         if str(data.get(key, "")).strip():
@@ -230,7 +227,7 @@ def create(data: dict[str, Any]) -> str:
 
 
 def duplicate(data: dict[str, Any]) -> str:
-    """Copies a presentation (without captures, exports or feedback) into the same year."""
+    """Copies a presentation (without captures, exports or feedback) next to the original."""
     source = folder_of(str(data.get("path", "")))
     if source is None:
         raise ValueError("presentation not found")
@@ -252,15 +249,12 @@ def duplicate(data: dict[str, Any]) -> str:
 
 
 def delete(data: dict[str, Any]) -> str:
-    """Permanently deletes a presentation folder, then its year folder if left empty."""
+    """Permanently deletes a presentation folder."""
     folder = folder_of(str(data.get("path", "")))
     if folder is None:
         raise ValueError("presentation not found")
     path = folder.relative_to(ROOT).as_posix()
     shutil.rmtree(folder)
-    year = folder.parent
-    if year not in (PRESENTATIONS, EXAMPLES) and not any(year.iterdir()):
-        year.rmdir()
     return path
 
 

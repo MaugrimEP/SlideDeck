@@ -37,7 +37,6 @@ addStrings({
     "home.sort": "Sort",
     "home.sortModified": "Recently modified",
     "home.sortTitle": "Title",
-    "home.sortYear": "Year",
     "home.layout": "Layout",
     "home.grid": "Grid",
     "home.list": "List",
@@ -174,7 +173,6 @@ addStrings({
     "home.sort": "Trier",
     "home.sortModified": "Modifiées récemment",
     "home.sortTitle": "Titre",
-    "home.sortYear": "Année",
     "home.layout": "Affichage",
     "home.grid": "Grille",
     "home.list": "Liste",
@@ -433,13 +431,12 @@ function visible() {
   const query = state.query.toLowerCase();
   const list = scope().filter((item) => {
     if (!hasTags(item, state.tags)) return false;
-    const text = `${item.title} ${item.name} ${item.year} ${item.tags.join(" ")} ${item.description} ${item.venue} ${item.folder}`.toLowerCase();
+    const text = `${item.title} ${item.name} ${item.tags.join(" ")} ${item.description} ${item.venue} ${item.folder}`.toLowerCase();
     return !query || query.split(/\s+/).every((word) => text.includes(word));
   });
   const by = {
     modified: (a, b) => b.modified - a.modified,
     title: (a, b) => a.title.localeCompare(b.title, lang()),
-    year: (a, b) => b.year.localeCompare(a.year) || a.title.localeCompare(b.title, lang()),
   }[state.sort];
   // "Upcoming": closest talk first.
   if (state.view === "upcoming" && state.folder === null) return list.sort((a, b) => a.date.localeCompare(b.date));
@@ -638,7 +635,7 @@ function fill(card, item) {
   card.classList.toggle("archived", item.archived);
   card.querySelector(".hm-name").textContent = item.title;
   card.querySelector(".hm-star").classList.toggle("on", item.starred);
-  const meta = [item.year, `<code>${escape(item.name)}</code>`, t("home.modified", { when: ago(item.modified) })];
+  const meta = [`<code>${escape(item.name)}</code>`, t("home.modified", { when: ago(item.modified) })];
   // Where it is filed, when that is not the folder being browsed.
   if (item.folder && item.folder !== state.folder) {
     meta.unshift(`<button class="hm-where" data-folder="${escape(item.folder)}" title="${escape(folderLabel(item.folder))}">${icon(FOLDER, 14)}${escape(nameOf(item.folder))}</button>`);
@@ -1212,7 +1209,6 @@ function previewSlide(event, slide) {
 function openModal() {
   form.reset();
   nameEdited = false;
-  form.year.value = new Date().getFullYear();
   try {
     form.author.value = localStorage.getItem(AUTHOR_KEY) ?? "";
   } catch {}
@@ -1228,7 +1224,7 @@ const slug = (text) =>
 
 function previewPath() {
   const shelf = state.folder ? ` ${escape(t("home.createIn", { folder: quoted(state.folder) }))}` : "";
-  form.querySelector(".hm-path").innerHTML = `<code>presentations/${escape(form.year.value || "…")}/${escape(form.name.value || "…")}</code>${shelf}`;
+  form.querySelector(".hm-path").innerHTML = `<code>presentations/${escape(form.name.value || "…")}</code>${shelf}`;
 }
 
 form.addEventListener("input", (event) => {
@@ -1240,7 +1236,7 @@ form.addEventListener("input", (event) => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
-    const { path } = await post("new", { title: form.title.value, name: form.name.value, year: form.year.value, author: form.author.value, theme: form.theme.value, folder: state.folder ?? "" });
+    const { path } = await post("new", { title: form.title.value, name: form.name.value, author: form.author.value, theme: form.theme.value, folder: state.folder ?? "" });
     try {
       localStorage.setItem(AUTHOR_KEY, form.author.value.trim());
     } catch {}

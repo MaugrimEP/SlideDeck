@@ -20,9 +20,7 @@ KINDS = {"stroke": "Circled", "note": "Note"}
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Read the feedback entered in edit mode.")
-    parser.add_argument(
-        "project", type=Path, help="presentation folder, e.g. presentations/2026/demo"
-    )
+    parser.add_argument("project", type=Path, help="presentation folder, e.g. presentations/demo")
     parser.add_argument(
         "--clear",
         action="store_true",

@@ -28,9 +28,7 @@ OUT_OF_FRAME_JS = """() => {
 def parse_args() -> argparse.Namespace:
     """Reads the capture options."""
     parser = argparse.ArgumentParser(description="Capture every step of a web deck.")
-    parser.add_argument(
-        "project", type=Path, help="presentation folder, e.g. presentations/2026/demo"
-    )
+    parser.add_argument("project", type=Path, help="presentation folder, e.g. presentations/demo")
     parser.add_argument("--slide", type=int, help="capture only this slide (from 1)")
     parser.add_argument(
         "--frames",
