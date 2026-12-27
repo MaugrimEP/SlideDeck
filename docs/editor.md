@@ -13,8 +13,10 @@ never shows in the presenter view, the thumbnails or an export.
 - The **menu bar** (File, Edit, View, Slide, Tools) and the **toolbar** with undo, selection,
   text, rectangle, ellipse, line, arrow, image, formula and table, then the text formatting.
 - The **film strip** of the slides on the left. A click opens a slide, a drag moves it, and the
-  eye icon skips it when presenting. A badge shows the comments of the edit mode (`e`). When
-  **Uncommitted Git changes** is enabled in **Options → Appearance**, slides inside a Git
+  eye icon skips it when presenting. A badge shows the comments of the edit mode (`e`). The
+  current slide is highlighted across the full width of the strip, and when it is scrolled out of
+  view a round arrow button at the top or bottom points to it and scrolls back to it on click.
+  When **Uncommitted Git changes** is enabled in **Options → Appearance**, slides inside a Git
   repository glow green for additions only, red for deletions only and orange for updates.
 - The **step bar** under the slide, to jump to any step.
 - The **format panel** on the right, for the selected elements.

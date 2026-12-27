@@ -28,6 +28,7 @@
 
   --u-accent: #3d6fd1;
   --u-accent-soft: rgba(61, 111, 209, 0.12);
+  --u-accent-band: rgba(61, 111, 209, 0.18);
   --u-accent-fill: #3d6fd1;   /* filled buttons, with --u-on-accent text */
   --u-on-accent: #fff;
   --u-danger: #b3261e;
@@ -87,6 +88,7 @@
 
   --u-accent: #6f9cf2;
   --u-accent-soft: rgba(111, 156, 242, 0.18);
+  --u-accent-band: rgba(111, 156, 242, 0.28);
   --u-accent-fill: #3f6fcf;
   --u-on-accent: #fff;
   --u-danger: #f08a82;

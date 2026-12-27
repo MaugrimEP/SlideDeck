@@ -58,6 +58,8 @@ const ICONS = {
   ellipse: '<ellipse cx="12" cy="12" rx="9" ry="7"/>',
   line: '<path d="M5 19L19 5"/>',
   arrow: '<path d="M5 19L19 5"/><path d="M10 5h9v9"/>',
+  arrowUp: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
+  arrowDown: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
 };
 const DRAG_THRESHOLD = 6;
 const TOAST_MS = 6000;
@@ -235,6 +237,8 @@ addStrings({
     "ed.toast.pasted": "Slide pasted",
     "ed.toast.copied": "Slide copied",
     "ed.codeElsewhere": "A slide written in code can only be pasted in its own presentation",
+    "ed.locateUp": "Current slide ({n}) is above",
+    "ed.locateDown": "Current slide ({n}) is below",
   },
   fr: {
     "ed.file": "Fichier",
@@ -407,6 +411,8 @@ addStrings({
     "ed.toast.pasted": "Slide collée",
     "ed.toast.copied": "Slide copiée",
     "ed.codeElsewhere": "Une slide écrite en code ne se colle que dans sa propre présentation",
+    "ed.locateUp": "La slide actuelle ({n}) est au-dessus",
+    "ed.locateDown": "La slide actuelle ({n}) est en dessous",
   },
 });
 
@@ -513,7 +519,11 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       </div>
     </header>
     <div class="ed-dropdown" hidden></div>
-    <nav class="ed-film"></nav>
+    <div class="ed-film-wrap">
+      <nav class="ed-film"></nav>
+      <button class="ed-film-hint up" data-act="locate" aria-hidden="true" tabindex="-1">${icon("arrowUp")}</button>
+      <button class="ed-film-hint down" data-act="locate" aria-hidden="true" tabindex="-1">${icon("arrowDown")}</button>
+    </div>
     <div class="ed-steps"></div>
     <aside class="ed-panel"></aside>
     <div class="ed-toast" hidden></div>`;
@@ -531,8 +541,52 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
   });
 
   const film = root.querySelector(".ed-film");
+  const hintUp = root.querySelector(".ed-film-hint.up");
+  const hintDown = root.querySelector(".ed-film-hint.down");
   const frames = [];
   const dropdown = root.querySelector(".ed-dropdown");
+  /** Slide index last auto-scrolled into view, so manual scrolling stays put on the same slide. */
+  let pinnedIndex = -1;
+
+  /** Shows a round arrow at the top or bottom of the film strip when the current slide is out of view. */
+  function updateFilmHint() {
+    const setHint = (button, on, key) => {
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-hidden", String(!on));
+      button.tabIndex = on ? 0 : -1;
+      if (on) {
+        const label = t(key, { n: numbers[state.index] });
+        button.title = label;
+        button.setAttribute("aria-label", label);
+      }
+    };
+    const thumb = state.active ? frames[state.index]?.querySelector(".ed-thumb") : null;
+    const box = thumb ? film.getBoundingClientRect() : null;
+    if (!box || !box.height) {
+      setHint(hintUp, false);
+      setHint(hintDown, false);
+      return;
+    }
+    const rect = thumb.getBoundingClientRect();
+    const above = rect.bottom <= box.top + 6;
+    const below = !above && rect.top >= box.bottom - 6;
+    setHint(hintUp, above, "ed.locateUp");
+    setHint(hintDown, below, "ed.locateDown");
+  }
+
+  /** Brings the current slide back into the visible area of the film strip. */
+  function scrollCurrent(block = "nearest", smooth = false) {
+    if (!state.active || !film.clientHeight) return;
+    const behavior = smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
+    frames[state.index]?.scrollIntoView({ block, behavior });
+    pinnedIndex = state.index;
+  }
+
+  film.addEventListener("scroll", updateFilmHint, { passive: true });
+  new ResizeObserver(() => {
+    if (state.active && pinnedIndex !== state.index) scrollCurrent();
+    updateFilmHint();
+  }).observe(film);
 
   // ---------- thumbnails, built when they scroll into view ----------
 
@@ -597,6 +651,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
       built.add(i);
     });
     observed = false;
+    pinnedIndex = -1;
   }
 
   /** Draws a thumbnail, again when its slide changed. */
@@ -735,6 +790,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     else if (act === "crop") canvas.startCrop();
     else if (act === "cropReset") canvas.resetCrop();
     else if (act === "fold") toggle(false);
+    else if (act === "locate") scrollCurrent("center", true);
     else if (act === "undo") undo();
     else if (act === "prev") goto(state.index, Math.max(0, state.step - 1));
     else if (act === "next") goto(state.index, Math.min(state.steps - 1, state.step + 1));
@@ -787,7 +843,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     drag.to = to;
     const ref = frames[to] ?? frames.at(-1);
     const rect = ref.getBoundingClientRect();
-    const y = (to < frames.length ? rect.top - 7 : rect.bottom + 7) - box.top + film.scrollTop;
+    const y = (to < frames.length ? rect.top : rect.bottom) - box.top + film.scrollTop;
     marker.style.top = `${y}px`;
     if (!marker.isConnected) film.appendChild(marker);
   });
@@ -1038,10 +1094,15 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     });
     canvas.sync(state.active && !previewing);
     renderFormat(editable);
-    if (!state.active) return;
+    if (!state.active) {
+      pinnedIndex = -1;
+      updateFilmHint();
+      return;
+    }
     frames.forEach((frame, i) => frame.classList.toggle("current", i === state.index));
     if (!observed) frames.forEach((frame) => observer.observe(frame)), (observed = true);
-    frames[state.index]?.scrollIntoView({ block: "nearest" });
+    if (pinnedIndex !== state.index) scrollCurrent();
+    updateFilmHint();
     renderSteps();
     renderPanel();
   }
