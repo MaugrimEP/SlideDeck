@@ -416,7 +416,7 @@ export function editorAvailable() {
   return hasHome() && !exported() && !thumbnail() && !query.has("presenter") && window.top === window;
 }
 
-const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, refreshComments() {}, rebuild() {}, busy: () => false, release() {}, reload() {}, handleKey: () => false, setMode() {}, relayout() {} };
+const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, refreshComments() {}, refreshGit() {}, rebuild() {}, busy: () => false, release() {}, reload() {}, handleKey: () => false, setMode() {}, relayout() {} };
 
 /**
  * `slides`, `numbers`, `names`: the deck's slides. `actions`: the deck's keyboard actions,
@@ -424,7 +424,7 @@ const STUB = { area: () => null, active: () => false, editing: () => false, togg
  * slides skipped when presenting. `extraInset()`: width taken on the right by another panel
  * (edit-mode comments). `onLayout()`: the stage must be fitted again.
  */
-export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf, play, comments = () => 0 }) {
+export function createEditor({ slides, numbers, names, actions, goto, isHidden, onHide, openExport, extraInset = () => 0, onLayout, stage, current, refresh, onSaved, rebuild, stateOf, play, comments = () => 0, gitStatus = () => null }) {
   if (!editorAvailable()) return STUB;
   loadStyle("editor.css");
   // A deck opened from the home page (`?edit`) starts with the interface open.
@@ -1266,9 +1266,26 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     });
   }
 
+  /** Coloured glow around thumbnails whose files have uncommitted Git changes. */
+  function refreshGit() {
+    frames.forEach((frame, i) => {
+      const kind = gitStatus(i);
+      const thumb = frame.querySelector(".ed-thumb");
+      const base = names[i] || t("ed.slideTitle", { n: numbers[i] });
+      if (kind) {
+        frame.dataset.git = kind;
+        thumb.title = `${base} · ${t(`git.${kind}`)}`;
+      } else {
+        delete frame.dataset.git;
+        thumb.title = base;
+      }
+    });
+  }
+
   fillFilm();
   refreshHidden();
   refreshComments();
+  refreshGit();
   render();
 
   return {
@@ -1331,10 +1348,12 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     /** Another panel took the right side (or left it): the layout follows. */
     /** The slides were read again from slides.json: the film strip follows. */
     refreshComments,
+    refreshGit,
     rebuild() {
       fillFilm();
       refreshHidden();
       refreshComments();
+      refreshGit();
       canvas.rebuild();
     },
     /** True while the user changes something, which an update from the disk must not interrupt. */

@@ -263,6 +263,7 @@
 .opt-grid output { min-width: 52px; color: var(--opt-muted); text-align: right; }
 .opt-check { grid-column: 1 / -1; }
 .opt-check input { accent-color: var(--opt-accent); }
+.opt-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 
 .opt-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 8px; }
 .opt-status { margin-right: auto; color: var(--opt-muted); }
@@ -353,6 +354,63 @@ button.opt-swatch { padding: 0; border: 0; background: var(--swatch); }
 }
 
 .opt-preview span { width: 64px; height: 36px; border-radius: 2px; background: var(--paper); box-shadow: 0 1px 4px rgba(10, 15, 30, 0.25); }
+
+/* Four-slide illustration of the Git glow states (Options → Appearance). */
+.opt-git-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--opt-line);
+  border-radius: 12px;
+  background: var(--u-bg-soft);
+}
+.opt-git-item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.opt-git-item small { color: var(--opt-muted); font-size: 12px; }
+.opt-git-item[data-git="added"] { --git-lo: var(--u-git-add-lo); --git-hi: var(--u-git-add-hi); }
+.opt-git-item[data-git="deleted"] { --git-lo: var(--u-git-del-lo); --git-hi: var(--u-git-del-hi); }
+.opt-git-item[data-git="updated"] { --git-lo: var(--u-git-mod-lo); --git-hi: var(--u-git-mod-hi); }
+.opt-git-slide {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: var(--paper, var(--u-bg));
+  box-shadow: 0 0 0 1px var(--u-border);
+  transition: box-shadow 0.2s;
+}
+.opt-git-slide i,
+.opt-git-slide span {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--u-muted) 28%, transparent);
+}
+.opt-git-slide i { width: 58%; height: 5px; background: color-mix(in srgb, var(--u-muted) 45%, transparent); }
+.opt-git-slide span:last-child { width: 76%; }
+.opt-git-item[data-git] .opt-git-slide {
+  --git-base: 0 0 0 1px var(--git-lo);
+  animation: opt-git-glow 2.4s ease-in-out infinite;
+}
+.opt-git-preview.off .opt-git-item[data-git] .opt-git-slide {
+  animation: none;
+  box-shadow: 0 0 0 1px var(--u-border);
+}
+@keyframes opt-git-glow {
+  0%, 100% { box-shadow: var(--git-base), 0 0 5px 0 var(--git-lo), 0 0 12px 1px var(--git-lo); }
+  50% { box-shadow: var(--git-base), 0 0 8px 2px var(--git-hi), 0 0 20px 4px var(--git-lo); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opt-git-item[data-git] .opt-git-slide {
+    animation: none;
+    box-shadow: var(--git-base), 0 0 7px 1px var(--git-hi), 0 0 16px 3px var(--git-lo);
+  }
+}
 
 /* ---------- mini stages (overview, presenter, printing) ---------- */
 
@@ -450,6 +508,26 @@ button.opt-swatch { padding: 0; border: 0; background: var(--swatch); }
 .ov-card.current .ov-thumb { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55); }
 .ov-card.selected .ov-thumb { box-shadow: 0 0 0 4px var(--opt-accent), 0 12px 30px rgba(0, 0, 0, 0.4); }
 .ov-card.selected .ov-label { color: #fff; }
+/* Uncommitted Git changes glow (Options → Appearance, on by default). */
+.ov-card[data-git="added"] { --git-lo: var(--u-git-add-lo); --git-hi: var(--u-git-add-hi); }
+.ov-card[data-git="deleted"] { --git-lo: var(--u-git-del-lo); --git-hi: var(--u-git-del-hi); }
+.ov-card[data-git="updated"] { --git-lo: var(--u-git-mod-lo); --git-hi: var(--u-git-mod-hi); }
+.ov-card[data-git] .ov-thumb {
+  --git-base: 0 0 0 1px var(--git-lo);
+  animation: ov-git-glow 2.4s ease-in-out infinite;
+}
+.ov-card.current[data-git] .ov-thumb { --git-base: 0 0 0 3px rgba(255, 255, 255, 0.65); }
+.ov-card.selected[data-git] .ov-thumb { --git-base: 0 0 0 3.5px var(--opt-accent); }
+@keyframes ov-git-glow {
+  0%, 100% { box-shadow: var(--git-base), 0 0 8px 0 var(--git-lo), 0 0 18px 1px var(--git-lo); }
+  50% { box-shadow: var(--git-base), 0 0 12px 2px var(--git-hi), 0 0 28px 6px var(--git-lo); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-card[data-git] .ov-thumb {
+    animation: none;
+    box-shadow: var(--git-base), 0 0 10px 1px var(--git-hi), 0 0 22px 4px var(--git-lo);
+  }
+}
 
 /* Eye icon: shown on hover, always shown on a hidden slide, whose thumbnail is dimmed. */
 .ov-eye {

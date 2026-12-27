@@ -9,7 +9,7 @@ import { freeze, miniStage } from "./mount.js";
 const EYE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const EYE_OFF = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>`;
 
-export function createOverview({ slides, numbers, names, current, onPick, isHidden, onHide }) {
+export function createOverview({ slides, numbers, names, current, onPick, isHidden, onHide, gitStatus = () => null, onOpen }) {
   const state = { open: false, built: false, selected: 0 };
   const root = document.createElement("div");
   root.className = "ov-backdrop";
@@ -63,6 +63,20 @@ export function createOverview({ slides, numbers, names, current, onPick, isHidd
     eye.title = t(hidden ? "overview.show" : "overview.hide");
   }
 
+  /** Coloured glow around thumbnails whose files have uncommitted Git changes. */
+  function refreshGit() {
+    cards.forEach((card, i) => {
+      const kind = gitStatus(i);
+      if (kind) {
+        card.dataset.git = kind;
+        card.title = t(`git.${kind}`);
+      } else {
+        delete card.dataset.git;
+        card.removeAttribute("title");
+      }
+    });
+  }
+
   function hide(index) {
     onHide(index, !isHidden(index));
     paint(index);
@@ -88,6 +102,8 @@ export function createOverview({ slides, numbers, names, current, onPick, isHidd
       card.classList.toggle("current", i === current());
       paint(i);
     });
+    refreshGit();
+    onOpen?.();
     select(current());
   }
 
@@ -115,5 +131,5 @@ export function createOverview({ slides, numbers, names, current, onPick, isHidd
     if (state.open) toggle(true);
   }
 
-  return { toggle, handleKey, rebuild, isOpen: () => state.open };
+  return { toggle, handleKey, rebuild, refreshGit, isOpen: () => state.open };
 }

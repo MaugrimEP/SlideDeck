@@ -189,6 +189,16 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
           <button data-backdrop="${id}" class="${settings.backdrop === id ? "on" : ""}">
             <span class="opt-preview" style="background: ${value}"><span></span></span>${t(`backdrop.${id}`)}
           </button>`).join("")}
+      </div>
+      <h3>${t("opt.gitGlow")}</h3>
+      <label class="opt-check opt-toggle"><input type="checkbox" data-git-glow ${settings.gitGlow ? "checked" : ""} /> ${t("opt.gitGlowLabel")}</label>
+      <p class="opt-note">${t("opt.gitGlowNote")}</p>
+      <div class="opt-git-preview${settings.gitGlow ? "" : " off"}" aria-hidden="true">
+        ${[["clean", ""], ["added", "added"], ["deleted", "deleted"], ["updated", "updated"]].map(([id, kind]) => `
+          <div class="opt-git-item"${kind ? ` data-git="${kind}"` : ""}>
+            <div class="opt-git-slide"><i></i><span></span><span></span></div>
+            <small>${t(`opt.gitGlow.${id}`)}</small>
+          </div>`).join("")}
       </div>`;
   }
 
@@ -286,6 +296,12 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
       settings.pen[target.dataset.pen] = Number(target.value);
       target.nextElementSibling.textContent = `${target.value} px`;
       saveSettings();
+    } else if (target.dataset.gitGlow !== undefined) {
+      if (settings.gitGlow !== target.checked) {
+        settings.gitGlow = target.checked;
+        saveSettings();
+        body.querySelector(".opt-git-preview")?.classList.toggle("off", !settings.gitGlow);
+      }
     }
   }
 
@@ -395,6 +411,7 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
     if (tab && tabs.includes(tab)) state.tab = tab;
     state.capture = null;
     root.classList.toggle("open", on);
+    if (!on && root.contains(document.activeElement)) document.activeElement.blur();
     if (on) {
       if (tabs.includes("export")) {
         if (!state.picked.size) state.picked = new Set([current() + 1]);
@@ -422,7 +439,7 @@ export function createOptions({ names = [], current = () => 0, pen = null, onBac
       render();
       return true;
     }
-    if (event.target.closest?.("input, select")) return event.key === "Escape" ? (event.target.blur(), true) : false;
+    if (event.target.closest?.("input:not([type=checkbox]):not([type=radio]), select")) return event.key === "Escape" ? (event.target.blur(), true) : false;
     if (event.key === "Escape" || actionFor(event) === "options") toggle(false);
     return true;
   }

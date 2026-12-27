@@ -24,6 +24,7 @@ from urllib.request import urlopen
 
 import agent
 import bib
+import gitstatus
 import library
 import new
 
@@ -394,6 +395,8 @@ class DeckHandler(SimpleHTTPRequestHandler):
             pass
         elif (project := project_folder(self.path, "__agents")) is not None:
             send_json(self, agent.jobs(project))
+        elif (project := project_folder(self.path, "__git")) is not None:
+            send_json(self, gitstatus.status(project))
         elif (project := project_folder(self.path, "__thumb")) is not None:
             self.thumb_get(project)
         elif "/__export/" in self.path:
@@ -446,6 +449,9 @@ class DeckHandler(SimpleHTTPRequestHandler):
             return
         if name == "__bib":
             send_json(self, {"file": "", "project": "", "entries": [], "cited": [], "usage": {}})
+            return
+        if name == "__git":
+            send_json(self, {"git": False, "files": {}})
             return
         file = (new.TEMPLATE / (name or "index.html")).resolve()
         if theme not in new.themes() or new.TEMPLATE not in file.parents or not file.is_file():
@@ -700,7 +706,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
             pass
 
     def log_message(self, format: str, *args: object) -> None:
-        quiet = ("/__reload", "/__export/status", "/__version", "/__agents")
+        quiet = ("/__reload", "/__export/status", "/__version", "/__agents", "/__git")
         if not any(path in str(args[0]) for path in quiet):
             super().log_message(format, *args)
 

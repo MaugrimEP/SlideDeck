@@ -51,6 +51,7 @@ const DEFAULTS = {
   backdrop: "slide",
   lang: "en",
   ui: "system",
+  gitGlow: true,
 };
 
 function read() {
@@ -69,6 +70,7 @@ export const settings = {
   backdrop: stored.backdrop in BACKDROPS ? stored.backdrop : DEFAULTS.backdrop,
   lang: stored.lang ?? DEFAULTS.lang,
   ui: UI_THEMES.includes(stored.ui) ? stored.ui : DEFAULTS.ui,
+  gitGlow: Boolean(stored.gitGlow ?? DEFAULTS.gitGlow),
 };
 const listeners = new Set();
 

@@ -105,7 +105,8 @@ left button leaves a trail that fades out, to circle or underline something.
   - **GIF** is rendered frame by frame by the local server, one per slide or a single one.
 - **Shortcuts**, **Pen** and **Laser** settings.
 - **Appearance**, with the interface language (English or French), the light or dark
-  interface and the backdrop around the slide.
+  interface, the backdrop around the slide and an optional Git-status glow on modified slide
+  thumbnails (on by default, green for additions, red for deletions and orange for updates).
 
 ## Bibliography (`b`)
 

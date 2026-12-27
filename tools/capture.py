@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import Page, sync_playwright
-from serve import feedback_file, send_bib, send_feedback
+from serve import feedback_file, project_folder, send_bib, send_feedback, send_json
 
 ROOT = Path(__file__).resolve().parent.parent
 TILE = (640, 360)
@@ -55,6 +55,8 @@ class QuietHandler(SimpleHTTPRequestHandler):
             send_feedback(self, target)
         elif send_bib(self, self.path):
             pass
+        elif project_folder(self.path, "__git") is not None:
+            send_json(self, {"git": False, "files": {}})
         else:
             super().do_GET()
 

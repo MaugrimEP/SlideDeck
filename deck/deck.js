@@ -2,6 +2,7 @@ import { gsap } from "gsap";
 import { loadBibliography } from "./bib.js";
 import { createBibliography } from "./bibliography.js";
 import { createEditor } from "./editor.js";
+import { createGitStatus } from "./git.js";
 import { createLaser } from "./laser.js";
 import { flashStage, liveReload } from "./live.js";
 import { currentManifest, errorSlide, loadManifest } from "./manifest.js";
@@ -88,6 +89,14 @@ export async function startDeck() {
     onChange: () => editor?.refreshComments(),
   });
   let editor = null;
+  let overview = null;
+  const git = createGitStatus({
+    entries: () => currentManifest()?.entries ?? [],
+    onChange() {
+      editor?.refreshGit();
+      overview?.refreshGit();
+    },
+  });
   const pen = createPen(stage, { onChange: (message) => presenter.pen(message) });
   const printPdf = async ({ picked, perStep, onProgress }) =>
     (await import("./print.js")).printSlides({ slides, numbers, footer, picked, perStep, onProgress });
@@ -95,7 +104,7 @@ export async function startDeck() {
   const keys = noteKeys(names);
   const notes = createNotes(keys);
   const bib = createBibliography();
-  const overview = createOverview({
+  overview = createOverview({
     slides, numbers, names,
     current: () => state.index,
     onPick: (index) => go(index, 0, false),
@@ -104,6 +113,8 @@ export async function startDeck() {
       hideSlide(index, on);
       editor?.refreshHidden();
     },
+    gitStatus: (index) => git.statusOf(index),
+    onOpen: () => git.refresh(),
   });
   function hideSlide(index, on) {
     notes.setHidden(index, on);
@@ -261,10 +272,15 @@ export async function startDeck() {
       state.tween = tl.tweenFromTo(0, tl.duration(), { onComplete: done });
     },
     /** A scene was saved: the presenter window loads it again. */
-    onSaved: () => presenter.reloadPeers(state.index, state.step),
+    onSaved() {
+      presenter.reloadPeers(state.index, state.step);
+      git.refresh();
+    },
     rebuild,
     /** Number of edit-mode comments on a slide (badge of the film strip). */
     comments: (index) => review.api.count(index),
+    /** Uncommitted Git diff status of a slide, when enabled in Options. */
+    gitStatus: (index) => git.statusOf(index),
     /** Notes, hidden state and comments of a slide, which an undo gives back. */
     stateOf: (index) => ({ notes: notes.stateOf(index), review: review.stateOf(index) }),
   });
@@ -298,6 +314,7 @@ export async function startDeck() {
     pen.clear(true);
     overview.rebuild();
     editor.rebuild();
+    git.refresh();
     state.index = -1;
     show(Math.max(0, Math.min(focus, slides.length - 1)), 0, false);
     presenter.reloadPeers(state.index, state.step);
@@ -335,6 +352,7 @@ export async function startDeck() {
     overview.rebuild();
     editor.reload({ listed, edited, all: shared || code });
     editor.refreshHidden();
+    git.refresh();
     // A slide in code may use any module, so only a change of other scenes leaves it alone.
     if (listed || shared || code || edited.includes(index)) {
       let looks = null;

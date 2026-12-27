@@ -40,6 +40,14 @@
   --u-warn-soft: #fff3e0;
   --u-star: #e0a100;
 
+  /* git status glow on slide thumbnails (Options → Appearance) */
+  --u-git-add-lo: rgba(34, 160, 107, 0.28);
+  --u-git-add-hi: rgba(34, 160, 107, 0.68);
+  --u-git-del-lo: rgba(217, 63, 54, 0.28);
+  --u-git-del-hi: rgba(217, 63, 54, 0.68);
+  --u-git-mod-lo: rgba(224, 123, 26, 0.3);
+  --u-git-mod-hi: rgba(224, 123, 26, 0.72);
+
   /* logo and illustrations: the three category colours of the slides */
   --u-blue: #4a78d0;
   --u-green: #2f9e7f;
@@ -90,6 +98,13 @@
   --u-warn: #f0b35a;
   --u-warn-soft: rgba(240, 179, 90, 0.15);
   --u-star: #f2c14e;
+
+  --u-git-add-lo: rgba(61, 214, 140, 0.3);
+  --u-git-add-hi: rgba(61, 214, 140, 0.76);
+  --u-git-del-lo: rgba(244, 108, 99, 0.32);
+  --u-git-del-hi: rgba(244, 108, 99, 0.78);
+  --u-git-mod-lo: rgba(245, 158, 61, 0.34);
+  --u-git-mod-hi: rgba(245, 158, 61, 0.8);
 
   --u-blue: #6f9cf2;
   --u-green: #4fc39b;

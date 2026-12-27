@@ -239,6 +239,26 @@ body.ed-panel-on .ed-panel {
 .ed-thumb:hover { box-shadow: 0 0 0 1px var(--u-border-strong), 0 2px 8px var(--u-shadow-soft); }
 .ed-frame.current .ed-thumb { box-shadow: 0 0 0 3px var(--u-accent); }
 .ed-frame.current .ed-number { color: var(--u-accent); font-weight: 700; }
+/* Uncommitted Git changes glow (Options → Appearance, on by default). */
+.ed-frame[data-git="added"] { --git-lo: var(--u-git-add-lo); --git-hi: var(--u-git-add-hi); }
+.ed-frame[data-git="deleted"] { --git-lo: var(--u-git-del-lo); --git-hi: var(--u-git-del-hi); }
+.ed-frame[data-git="updated"] { --git-lo: var(--u-git-mod-lo); --git-hi: var(--u-git-mod-hi); }
+.ed-frame[data-git] .ed-thumb {
+  --git-base: 0 0 0 1px var(--git-lo);
+  animation: ed-git-glow 2.4s ease-in-out infinite;
+}
+.ed-frame[data-git] .ed-thumb:hover { --git-base: 0 0 0 1px var(--git-hi); }
+.ed-frame.current[data-git] .ed-thumb { --git-base: 0 0 0 2.5px var(--u-accent); }
+@keyframes ed-git-glow {
+  0%, 100% { box-shadow: var(--git-base), 0 0 5px 0 var(--git-lo), 0 0 12px 1px var(--git-lo); }
+  50% { box-shadow: var(--git-base), 0 0 8px 2px var(--git-hi), 0 0 20px 4px var(--git-lo); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-frame[data-git] .ed-thumb {
+    animation: none;
+    box-shadow: var(--git-base), 0 0 7px 1px var(--git-hi), 0 0 16px 3px var(--git-lo);
+  }
+}
 .ed-frame.hidden-slide .ed-thumb > .stage { opacity: 0.3; filter: grayscale(1); }
 
 .ed-code,
