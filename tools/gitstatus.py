@@ -175,3 +175,24 @@ def committed_names(project: Path, commit: str) -> list[str]:
     if result is None or result.returncode != 0:
         return []
     return [name for name in result.stdout.decode("utf-8", "replace").split("\0") if name]
+
+
+def last_commit(project: Path) -> str:
+    """Last commit that changed the presentation, or an empty string."""
+    result = _run_git(project, ["log", "-1", "--format=%H", "--", "."])
+    return result.stdout.decode().strip() if result is not None and result.returncode == 0 else ""
+
+
+def commits(project: Path, limit: int) -> list[dict[str, Any]]:
+    """Commits of every local branch that changed the presentation, the most recent first."""
+    form = "--format=%H%x00%P%x00%ct%x00%s"
+    result = _run_git(
+        project, ["log", "--branches", "HEAD", "--parents", f"-n{limit}", form, "--", "."]
+    )
+    if result is None or result.returncode != 0:
+        return []
+    out = []
+    for line in result.stdout.decode("utf-8", "replace").splitlines():
+        commit, parents, date, title = line.split("\0", 3)
+        out.append({"id": commit, "parents": parents.split(), "time": int(date), "title": title})
+    return out

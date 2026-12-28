@@ -29,6 +29,7 @@ export const ACTIONS = {
   bib: ["b"],
   editor: ["i"],
   gitView: ["d"],
+  history: ["t"],
 };
 
 /** Backdrops around the stage, where "slide" reuses the paper colour (labels: `backdrop.<id>`). */

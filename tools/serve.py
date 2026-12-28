@@ -25,6 +25,7 @@ from urllib.request import urlopen
 import agent
 import bib
 import gitstatus
+import history
 import library
 import new
 
@@ -372,15 +373,15 @@ def committed_bib(project: Path, commit: str) -> dict[str, Any]:
     """
     data = bib.payload(project)
     target = os.path.relpath(bib.bib_file(project), project.resolve())
-    if (text := gitstatus.committed_file(project, commit, target)) is not None:
+    if (text := history.file_at(project, commit, target)) is not None:
         entries = bib.parse(text.decode("utf-8", "replace"))
         data["entries"] = [bib.entry_json(entry) for entry in entries]
     with tempfile.TemporaryDirectory() as folder:
-        for name in gitstatus.committed_names(project, commit):
+        for name in history.names_at(project, commit):
             if name.endswith(".js") and ("/" not in name or name.startswith("pages/")):
                 copy = Path(folder) / name
                 copy.parent.mkdir(parents=True, exist_ok=True)
-                copy.write_bytes(gitstatus.committed_file(project, commit, name) or b"")
+                copy.write_bytes(history.file_at(project, commit, name) or b"")
         data["cited"] = bib.cited_keys(Path(folder))
     return data
 
@@ -425,6 +426,8 @@ class DeckHandler(SimpleHTTPRequestHandler):
             self.committed_get(*match.groups())
         elif (project := project_folder(self.path, "__at")) is not None:
             send_json(self, {"head": gitstatus.head(project)})
+        elif (project := project_folder(self.path, "__history")) is not None:
+            send_json(self, history.tree(project))
         elif (target := feedback_file(self.path)) is not None:
             send_feedback(self, target)
         elif send_bib(self, self.path):
@@ -491,7 +494,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
             send_json(self, COMMITTED_ANSWERS[name])
             return
         name = NOTES if name == "__notes" else name
-        body = gitstatus.committed_file(project, commit, name)
+        body = history.file_at(project, commit, name)
         if body is None and name == NOTES:
             body = b"{}"
         if body is None:
@@ -771,7 +774,15 @@ class DeckHandler(SimpleHTTPRequestHandler):
             pass
 
     def log_message(self, format: str, *args: object) -> None:
-        quiet = ("/__reload", "/__export/status", "/__version", "/__agents", "/__git", "/__at")
+        quiet = (
+            "/__reload",
+            "/__export/status",
+            "/__version",
+            "/__agents",
+            "/__git",
+            "/__at",
+            "/__history",
+        )
         if not any(path in str(args[0]) for path in quiet):
             super().log_message(format, *args)
 
@@ -833,6 +844,7 @@ def main() -> None:
     if project:
         print(url, flush=True)
     threading.Thread(target=restart_on_change, args=(server,), daemon=True).start()
+    threading.Thread(target=history.watch, daemon=True).start()
     # Only on the first start: a restart after a code change keeps the open tabs.
     if args.open and not os.environ.get("SLIDEDECK_RESTARTED"):
         webbrowser.open(url)

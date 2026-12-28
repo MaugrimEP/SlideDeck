@@ -122,6 +122,7 @@ body.ed-panel-on .ed-panel {
 .ed-icon:disabled { opacity: 0.35; cursor: default; }
 /* The Git view is on: same colour as its frame around the stage. */
 .ed-icon[data-mode="git"].on { background: var(--u-git-mod) !important; color: var(--u-bg) !important; }
+.ed-icon[data-mode="history"].on { background: var(--u-accent-soft) !important; color: var(--u-accent) !important; }
 .ed-icon[hidden] { display: none; }
 .ed-icon.small { width: 30px; height: 30px; font-size: 20px !important; }
 .ed-icon.small svg { width: 18px; height: 18px; }

@@ -787,7 +787,7 @@ body.presenter .stage { border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0
 .git-view.on { visibility: visible; box-shadow: inset 0 0 0 5px var(--u-git-mod); }
 /* A hidden frame keeps its size, so that the next switch is immediate. */
 .git-view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; pointer-events: none; }
-.git-view.on.shown iframe { visibility: visible; }
+.git-view.on.shown iframe.ready { visibility: visible; }
 .git-view.on.shown::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 5px var(--u-git-mod); pointer-events: none; }
 .git-view-missing {
   position: absolute;
@@ -814,3 +814,42 @@ body.presenter .stage { border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0
   transform: translateX(-50%);
   cursor: pointer;
 }
+
+/* ---------- history: tree of the versions, on the right (deck/history.js) ---------- */
+
+.history-panel {
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 0 auto;
+  display: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 320px;
+  border-left: 1px solid var(--u-line);
+  background: var(--u-bg-soft);
+  color: var(--u-text);
+  font: 14px/1.35 var(--u-font);
+}
+.history-panel.on { display: flex; }
+.history-panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 0 18px; font-size: 16px; }
+.history-panel p { margin: 4px 18px 12px; color: var(--u-muted); font-size: 12.5px; }
+.history-panel button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.history-panel [data-close] { width: 30px; height: 30px; border-radius: 50%; font-size: 20px; line-height: 1; }
+.history-panel [data-close]:hover { background: var(--u-hover); }
+
+.history-tree { position: relative; flex: 1; overflow-y: auto; border-top: 1px solid var(--u-line); }
+.history-tree svg { position: absolute; top: 0; left: 0; pointer-events: none; }
+.history-tree path { fill: none; stroke: var(--u-border-strong); stroke-width: 2; }
+.history-tree path.commit { stroke: var(--u-accent); }
+.history-tree circle { fill: var(--u-bg-soft); stroke: var(--u-muted); stroke-width: 2; }
+.history-tree circle.commit { fill: var(--u-accent); stroke: var(--u-accent); }
+.history-tree circle.now { fill: var(--u-success); stroke: var(--u-success); }
+.history-tree circle.on { stroke: var(--u-text); stroke-width: 3; }
+
+.history-panel .history-node { display: block; box-sizing: border-box; width: 100%; height: 50px; padding: 0 12px 0 var(--graph); text-align: left; }
+.history-node b, .history-node small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.history-node b { font-weight: 600; }
+.history-node.save b { font-weight: 400; }
+.history-node small { color: var(--u-muted); font-size: 12px; }
+.history-panel .history-node:hover { background: var(--u-hover); }
+.history-panel .history-node.on { background: var(--u-accent-soft); }

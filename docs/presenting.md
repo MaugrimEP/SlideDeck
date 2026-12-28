@@ -58,7 +58,7 @@ All of them can be changed in **Options → Shortcuts**.
 | `o` | options | `e` | edit mode (feedback) |
 | `h` | home page | `b` | bibliography |
 | `i` | [editor](editor.md) | `d` | [last commit](#compare-with-the-last-commit-d) or current version |
-| `Esc` | leave the current mode | | |
+| `t` | [history](#history-t) | `Esc` | leave the current mode |
 
 ## Presenter view (`s`)
 
@@ -108,6 +108,22 @@ presentation can be compared.
   commit, while a deleted slide is not shown.
 - Only the presentation goes back in time. The engine (`deck/`) stays the current one.
 - The button appears when the presentation is in a Git repository and was committed once.
+
+## History (`t`)
+
+`t`, or the tree button at the top right of the editor, opens a panel with every version of the
+presentation. The large dots are your Git commits, and the small ones are the copies made between
+them, named after the slides that changed. A click shows a version over the current slide, as the
+Git view does, and **Current version** comes back to the files.
+
+- A copy is made a few seconds after a save, from the editor, a text editor or an agent. Saves
+  close to each other share one copy, and so do changes made by two agents at the same time.
+- Copies are made while the server runs, for the presentations of `presentations/`. The ones
+  older than a day are thinned to one per hour, with 300 at most.
+- They are kept in `.cache/history/`, away from your files and your Git repository, which are
+  only read. Files ignored by the presentation's `.gitignore`, notes and feedback are left out.
+  Deleting that folder erases the copies, and a renamed presentation starts a new history.
+- Nothing can be restored from the panel yet.
 
 ## Options and export (`o`)
 

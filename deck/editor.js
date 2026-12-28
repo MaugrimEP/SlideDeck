@@ -59,6 +59,7 @@ const ICONS = {
   line: '<path d="M5 19L19 5"/>',
   arrow: '<path d="M5 19L19 5"/><path d="M10 5h9v9"/>',
   git: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21"/>',
+  history: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 7.2v9.6M18 11.2c0 4-6 3-10.5 6"/>',
   arrowUp: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
   arrowDown: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
 };
@@ -469,6 +470,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
         </div>
         <div class="ed-actions">
           <button class="ed-icon" data-act="gitView" data-mode="git" title="${hint("gitView.button", "gitView")}" hidden>${icon("git")}</button>
+          <button class="ed-icon" data-act="history" data-mode="history" title="${hint("history.title", "history")}">${icon("history")}</button>
           <button class="ed-icon" data-act="presenter" title="${hint("ed.presenter", "presenter")}">${icon("presenter")}</button>
           <button class="ed-icon" data-act="options" title="${hint("ed.options", "options")}">${icon("gear")}</button>
           <button class="ed-present" data-act="present">${icon("play")}<span>${t("ed.present")}</span></button>

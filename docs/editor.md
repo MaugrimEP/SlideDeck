@@ -21,6 +21,7 @@ never shows in the presenter view, the thumbnails or an export.
   Their slide number takes the same colour.
 - The **commit button** at the top right shows the slides as they are in the last commit, to
   [compare them](presenting.md#compare-with-the-last-commit-d) with the current version.
+- The **tree button** next to it opens the [history](presenting.md#history-t) of the versions.
 - The **step bar** under the slide, to jump to any step.
 - The **format panel** on the right, for the selected elements.
 

@@ -4,6 +4,7 @@ import { createBibliography } from "./bibliography.js";
 import { createEditor, editorAvailable } from "./editor.js";
 import { createGitStatus } from "./git.js";
 import { createGitView } from "./git-view.js";
+import { createHistory } from "./history.js";
 import { createLaser } from "./laser.js";
 import { flashStage, liveReload } from "./live.js";
 import { currentManifest, errorSlide, loadManifest } from "./manifest.js";
@@ -103,8 +104,27 @@ export async function startDeck() {
     available: editorAvailable(),
     entries: () => currentManifest()?.entries ?? [],
     position: () => ({ index: state.index, step: state.step }),
-    onChange: () => editor?.setGitView(gitView.available(), gitView.active()),
+    onChange() {
+      editor?.setGitView(gitView.available(), gitView.active());
+      history.select(gitView.shown());
+    },
   });
+  const history = createHistory({
+    available: editorAvailable(),
+    open(version) {
+      putToolsAway();
+      gitView.toggle(Boolean(version), version);
+    },
+    onLayout: () => (editor ? editor.relayout() : fit()),
+  });
+  /** An older version is only looked at: the tools that write are put away first. */
+  function putToolsAway() {
+    pen.toggle(false);
+    laser.toggle(false);
+    if (review.active()) review.toggle(false);
+  }
+  /** Width taken on the right of the stage by the comments or the history. */
+  const inset = () => Math.max(review.inset(), history.inset());
   const pen = createPen(stage, { onChange: (message) => presenter.pen(message) });
   const printPdf = async ({ picked, perStep, onProgress }) =>
     (await import("./print.js")).printSlides({ slides, numbers, footer, picked, perStep, onProgress });
@@ -144,7 +164,7 @@ export async function startDeck() {
   // The stage fills the window, minus the editing interface, the edit-mode panel or the
   // presenter view.
   const fit = () => {
-    const area = presenter.area() ?? editor?.area() ?? { x: 0, y: 0, w: innerWidth - review.inset(), h: innerHeight };
+    const area = presenter.area() ?? editor?.area() ?? { x: 0, y: 0, w: innerWidth - inset(), h: innerHeight };
     const scale = Math.min(area.w / STAGE.width, area.h / STAGE.height);
     stage.style.left = `${area.x + area.w / 2}px`;
     stage.style.top = `${area.y + area.h / 2}px`;
@@ -193,7 +213,7 @@ export async function startDeck() {
     if (state.remote) presenter.refresh(index, target, stops.length);
     else presenter.notify(index, target, animate, stops.length);
     gitView.sync();
-    history.replaceState(null, "", `#/${index + 1}/${target + 1}`);
+    window.history.replaceState(null, "", `#/${index + 1}/${target + 1}`);
   }
 
   /** Nearest slide not hidden from `index` in direction `dir` (±1), or -1. */
@@ -243,6 +263,7 @@ export async function startDeck() {
     penClear: () => pen.clear(),
     edit: () => {
       pen.toggle(false);
+      history.toggle(false);
       review.toggle();
     },
     home: () => hasHome() && location.assign(HOME_URL),
@@ -255,11 +276,12 @@ export async function startDeck() {
     bib: () => bib.toggle(),
     editor: () => editor.toggle(),
     gitView: () => {
-      // The committed version is only looked at: the tools that write are put away first.
-      pen.toggle(false);
-      laser.toggle(false);
-      if (review.active()) review.toggle(false);
+      putToolsAway();
       return gitView.toggle();
+    },
+    history: () => {
+      if (review.active()) review.toggle(false);
+      history.toggle();
     },
   };
   // Editing interface (deck/editor.js): its menus reuse these actions.
@@ -269,7 +291,7 @@ export async function startDeck() {
     isHidden: (index) => notes.isHidden(index),
     onHide: hideSlide,
     openExport: () => options.toggle(true, "export"),
-    extraInset: () => review.inset(),
+    extraInset: inset,
     onLayout: () => fit(),
     stage,
     current: () => state.current,
@@ -399,6 +421,7 @@ export async function startDeck() {
     editor.setMode("pen", pen.active());
     editor.setMode("laser", laser.active());
     editor.setMode("edit", review.active());
+    editor.setMode("history", history.active());
   };
   for (const [name, run] of Object.entries(actions)) {
     actions[name] = (...args) => {
