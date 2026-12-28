@@ -9,6 +9,7 @@ under the repository's `.gitignore` when `presentations/` has no Git of its own)
 repositories with no commits yet.
 """
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -17,13 +18,18 @@ GIT_TIMEOUT = 3
 
 
 def _run_git(project: Path, args: list[str]) -> subprocess.CompletedProcess[bytes] | None:
-    """Runs a Git command inside `project`, returning None when Git is unavailable or times out."""
+    """Runs a Git command inside `project`, returning None when Git is unavailable or times out.
+
+    Without optional locks, a reading command never holds index.lock, which would make a commit
+    run at the same time by the user or an agent fail.
+    """
     try:
         return subprocess.run(
             ["git", *args],
             cwd=project,
             capture_output=True,
             timeout=GIT_TIMEOUT,
+            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
         )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None
@@ -140,3 +146,32 @@ def status(project: Path) -> dict[str, Any]:
                 files[rel] = "added"
 
     return {"git": True, "files": files}
+
+
+# ---------- committed version (Git view, deck/git-view.js) ----------
+
+
+def head(project: Path) -> str | None:
+    """Last commit of the repository, if it holds this presentation."""
+    result = _run_git(project, ["rev-parse", "--verify", "-q", "HEAD"])
+    if result is None or result.returncode != 0:
+        return None
+    commit = result.stdout.decode().strip()
+    return commit if committed_file(project, commit, "index.html") is not None else None
+
+
+def committed_file(project: Path, commit: str, name: str) -> bytes | None:
+    """Content of a file at a commit, read from the Git objects without touching the files.
+
+    `name` is relative to the presentation. None when the commit does not have this file.
+    """
+    result = _run_git(project, ["cat-file", "blob", f"{commit}:./{name}"])
+    return result.stdout if result is not None and result.returncode == 0 else None
+
+
+def committed_names(project: Path, commit: str) -> list[str]:
+    """Files of the presentation at a commit, relative to its folder."""
+    result = _run_git(project, ["ls-tree", "-r", "--name-only", "-z", commit, "--", "."])
+    if result is None or result.returncode != 0:
+        return []
+    return [name for name in result.stdout.decode("utf-8", "replace").split("\0") if name]

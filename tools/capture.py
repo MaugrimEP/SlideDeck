@@ -57,6 +57,8 @@ class QuietHandler(SimpleHTTPRequestHandler):
             pass
         elif project_folder(self.path, "__git") is not None:
             send_json(self, {"git": False, "files": {}})
+        elif project_folder(self.path, "__at") is not None:
+            send_json(self, {"head": None})
         else:
             super().do_GET()
 

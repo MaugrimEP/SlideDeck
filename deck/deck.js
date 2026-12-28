@@ -1,8 +1,9 @@
 import { gsap } from "gsap";
 import { loadBibliography } from "./bib.js";
 import { createBibliography } from "./bibliography.js";
-import { createEditor } from "./editor.js";
+import { createEditor, editorAvailable } from "./editor.js";
 import { createGitStatus } from "./git.js";
+import { createGitView } from "./git-view.js";
 import { createLaser } from "./laser.js";
 import { flashStage, liveReload } from "./live.js";
 import { currentManifest, errorSlide, loadManifest } from "./manifest.js";
@@ -97,6 +98,13 @@ export async function startDeck() {
       overview?.refreshGit();
     },
   });
+  const gitView = createGitView({
+    stage,
+    available: editorAvailable(),
+    entries: () => currentManifest()?.entries ?? [],
+    position: () => ({ index: state.index, step: state.step }),
+    onChange: () => editor?.setGitView(gitView.available(), gitView.active()),
+  });
   const pen = createPen(stage, { onChange: (message) => presenter.pen(message) });
   const printPdf = async ({ picked, perStep, onProgress }) =>
     (await import("./print.js")).printSlides({ slides, numbers, footer, picked, perStep, onProgress });
@@ -184,6 +192,7 @@ export async function startDeck() {
     editor?.update(index, target, stops.length);
     if (state.remote) presenter.refresh(index, target, stops.length);
     else presenter.notify(index, target, animate, stops.length);
+    gitView.sync();
     history.replaceState(null, "", `#/${index + 1}/${target + 1}`);
   }
 
@@ -245,6 +254,13 @@ export async function startDeck() {
     },
     bib: () => bib.toggle(),
     editor: () => editor.toggle(),
+    gitView: () => {
+      // The committed version is only looked at: the tools that write are put away first.
+      pen.toggle(false);
+      laser.toggle(false);
+      if (review.active()) review.toggle(false);
+      return gitView.toggle();
+    },
   };
   // Editing interface (deck/editor.js): its menus reuse these actions.
   editor = createEditor({
@@ -396,6 +412,12 @@ export async function startDeck() {
     if (options.handleKey(event)) return event.preventDefault();
     if (bib.handleKey(event)) return event.preventDefault();
     if (overview.handleKey(event, actionFor(event))) return event.preventDefault();
+    if (gitView.active()) {
+      const action = event.key === "Escape" ? "gitView" : actionFor(event);
+      if (!gitView.allows(action)) return;
+      actions[action]();
+      return event.preventDefault();
+    }
     if (editor.handleKey(event)) return event.preventDefault();
     if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
     if (review.handleKey(event)) return event.preventDefault();

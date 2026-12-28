@@ -57,7 +57,8 @@ All of them can be changed in **Options → Shortcuts**.
 | `f` | fullscreen | `p` | pen (`Ctrl+Z` undo, `c` clear) |
 | `o` | options | `e` | edit mode (feedback) |
 | `h` | home page | `b` | bibliography |
-| `i` | [editor](editor.md) | `Esc` | leave the current mode |
+| `i` | [editor](editor.md) | `d` | [last commit](#compare-with-the-last-commit-d) or current version |
+| `Esc` | leave the current mode | | |
 
 ## Presenter view (`s`)
 
@@ -92,6 +93,21 @@ Made for remote teaching, with nothing on screen but your strokes.
 
 `l` turns the cursor into a glowing laser dot, mirrored on the projected window. Holding the
 left button leaves a trail that fades out, to circle or underline something.
+
+## Compare with the last commit (`d`)
+
+`d`, or the commit button at the top right of the editor, shows the slide as it is in the last
+Git commit, on the same step. An orange frame marks it, and `d`, `Esc` or a click on the label
+goes back to the current version. The arrows and the overview still work, so the whole
+presentation can be compared.
+
+- It is **read-only and moves no file**. The server reads the commit from the Git objects, so
+  your changes and those of an agent at work stay where they are. Using an editing tool goes
+  back to the current version first.
+- A slide is found by its file, even when it moved. A new slide says that it is not in the last
+  commit, while a deleted slide is not shown.
+- Only the presentation goes back in time. The engine (`deck/`) stays the current one.
+- The button appears when the presentation is in a Git repository and was committed once.
 
 ## Options and export (`o`)
 

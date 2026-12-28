@@ -58,6 +58,7 @@ const ICONS = {
   ellipse: '<ellipse cx="12" cy="12" rx="9" ry="7"/>',
   line: '<path d="M5 19L19 5"/>',
   arrow: '<path d="M5 19L19 5"/><path d="M10 5h9v9"/>',
+  git: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21"/>',
   arrowUp: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
   arrowDown: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
 };
@@ -422,7 +423,7 @@ export function editorAvailable() {
   return hasHome() && !exported() && !thumbnail() && !query.has("presenter") && window.top === window;
 }
 
-const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, refreshComments() {}, refreshGit() {}, rebuild() {}, busy: () => false, release() {}, reload() {}, handleKey: () => false, setMode() {}, relayout() {} };
+const STUB = { area: () => null, active: () => false, editing: () => false, toggle() {}, update() {}, refreshHidden() {}, refreshComments() {}, refreshGit() {}, rebuild() {}, busy: () => false, release() {}, reload() {}, handleKey: () => false, setMode() {}, setGitView() {}, relayout() {} };
 
 /**
  * `slides`, `numbers`, `names`: the deck's slides. `actions`: the deck's keyboard actions,
@@ -467,6 +468,7 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
           <nav class="ed-menus">${["file", "edit", "view", "slide", "tools"].map((id) => `<button class="ed-menu-button" data-menu="${id}">${t(`ed.${id}`)}</button>`).join("")}</nav>
         </div>
         <div class="ed-actions">
+          <button class="ed-icon" data-act="gitView" data-mode="git" title="${hint("gitView.button", "gitView")}" hidden>${icon("git")}</button>
           <button class="ed-icon" data-act="presenter" title="${hint("ed.presenter", "presenter")}">${icon("presenter")}</button>
           <button class="ed-icon" data-act="options" title="${hint("ed.options", "options")}">${icon("gear")}</button>
           <button class="ed-present" data-act="present">${icon("play")}<span>${t("ed.present")}</span></button>
@@ -1405,6 +1407,11 @@ export function createEditor({ slides, numbers, names, actions, goto, isHidden, 
     setMode(mode, on) {
       document.body.classList.toggle(`ed-mode-${mode}`, on);
       root.querySelector(`[data-mode="${mode}"]`)?.classList.toggle("on", on);
+    },
+    /** Git view: its button shows only when the presentation has a committed version. */
+    setGitView(available, on) {
+      root.querySelector('[data-act="gitView"]').hidden = !available;
+      this.setMode("git", on);
     },
     /** Another panel took the right side (or left it): the layout follows. */
     /** The slides were read again from slides.json: the film strip follows. */

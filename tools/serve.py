@@ -47,6 +47,8 @@ RELATIVE_IMPORT = re.compile(
     r"""(^[ \t]*(?:import|export|\})[^"'\n]*|\bimport\(\s*)(["'])(\.{1,2}/[^"'?\n]+\.js)\2""",
     re.MULTILINE,
 )
+# File of a presentation at a commit (deck/git-view.js): <presentation>/__at/<commit>/<file>.
+COMMITTED = re.compile(r"(/.+/)__at/([0-9a-f]{40,64})/(.*)")
 SCENE_PATH = re.compile(r"pages/[\w.-]+(?:/[\w.-]+)*\.json")
 
 
@@ -353,6 +355,36 @@ def send_bib(handler: SimpleHTTPRequestHandler, url: str) -> bool:
     return True
 
 
+# What the tools of the page ask for in a committed version, where nothing can be changed.
+COMMITTED_ANSWERS: dict[str, Any] = {
+    "__at": {"head": None},
+    "__git": {"git": False, "files": {}},
+    "__feedback": {},
+    "__agents": {"available": False, "agents": [], "jobs": []},
+}
+
+
+def committed_bib(project: Path, commit: str) -> dict[str, Any]:
+    """Bibliography of a committed version: its own citations, and its own entries.
+
+    A `references.bib` outside the presentation's repository has no version at this commit, so
+    the current one is used.
+    """
+    data = bib.payload(project)
+    target = os.path.relpath(bib.bib_file(project), project.resolve())
+    if (text := gitstatus.committed_file(project, commit, target)) is not None:
+        entries = bib.parse(text.decode("utf-8", "replace"))
+        data["entries"] = [bib.entry_json(entry) for entry in entries]
+    with tempfile.TemporaryDirectory() as folder:
+        for name in gitstatus.committed_names(project, commit):
+            if name.endswith(".js") and ("/" not in name or name.startswith("pages/")):
+                copy = Path(folder) / name
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes(gitstatus.committed_file(project, commit, name) or b"")
+        data["cited"] = bib.cited_keys(Path(folder))
+    return data
+
+
 def send_feedback(handler: SimpleHTTPRequestHandler, target: Path) -> None:
     """Returns the saved feedback, or an empty object (no 404 in the console)."""
     body = target.read_bytes() if target.exists() else b"{}"
@@ -389,6 +421,10 @@ class DeckHandler(SimpleHTTPRequestHandler):
             send_json(self, bib.payload())
         elif path.startswith("/__template/"):
             self.template_get(path.removeprefix("/__template/"))
+        elif (match := COMMITTED.fullmatch(unquote(path))) is not None:
+            self.committed_get(*match.groups())
+        elif (project := project_folder(self.path, "__at")) is not None:
+            send_json(self, {"head": gitstatus.head(project)})
         elif (target := feedback_file(self.path)) is not None:
             send_feedback(self, target)
         elif send_bib(self, self.path):
@@ -441,6 +477,32 @@ class DeckHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def committed_get(self, folder: str, commit: str, name: str) -> None:
+        """A file of a presentation as it is in a commit, read-only (Git view)."""
+        project = project_folder(quote(f"{folder}__at"), "__at")
+        name = name or "index.html"
+        if project is None or ".." in name.split("/"):
+            self.send_error(404)
+            return
+        if name == "__bib":
+            send_json(self, committed_bib(project, commit))
+            return
+        if name in COMMITTED_ANSWERS:
+            send_json(self, COMMITTED_ANSWERS[name])
+            return
+        name = NOTES if name == "__notes" else name
+        body = gitstatus.committed_file(project, commit, name)
+        if body is None and name == NOTES:
+            body = b"{}"
+        if body is None:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(name))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def template_get(self, rest: str) -> None:
         """Template preview of the home page: /__template/<theme>/<file>, placeholders filled."""
         theme, _, name = rest.partition("/")
@@ -452,6 +514,9 @@ class DeckHandler(SimpleHTTPRequestHandler):
             return
         if name == "__git":
             send_json(self, {"git": False, "files": {}})
+            return
+        if name == "__at":
+            send_json(self, {"head": None})
             return
         file = (new.TEMPLATE / (name or "index.html")).resolve()
         if theme not in new.themes() or new.TEMPLATE not in file.parents or not file.is_file():
@@ -706,7 +771,7 @@ class DeckHandler(SimpleHTTPRequestHandler):
             pass
 
     def log_message(self, format: str, *args: object) -> None:
-        quiet = ("/__reload", "/__export/status", "/__version", "/__agents", "/__git")
+        quiet = ("/__reload", "/__export/status", "/__version", "/__agents", "/__git", "/__at")
         if not any(path in str(args[0]) for path in quiet):
             super().log_message(format, *args)
 
