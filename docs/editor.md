@@ -18,6 +18,7 @@ never shows in the presenter view, the thumbnails or an export.
   view a round arrow button at the top or bottom points to it and scrolls back to it on click.
   When **Uncommitted Git changes** is enabled in **Options → Appearance**, slides inside a Git
   repository glow green for additions only, red for deletions only and orange for updates.
+  Their slide number takes the same colour.
 - The **step bar** under the slide, to jump to any step.
 - The **format panel** on the right, for the selected elements.
 

@@ -48,6 +48,10 @@
   --u-git-del-hi: rgba(217, 63, 54, 0.68);
   --u-git-mod-lo: rgba(224, 123, 26, 0.3);
   --u-git-mod-hi: rgba(224, 123, 26, 0.72);
+  /* same states as text: slide numbers of the film strip */
+  --u-git-add: #17704b;
+  --u-git-del: #b8322a;
+  --u-git-mod: #965000;
 
   /* logo and illustrations: the three category colours of the slides */
   --u-blue: #4a78d0;
@@ -107,6 +111,9 @@
   --u-git-del-hi: rgba(244, 108, 99, 0.78);
   --u-git-mod-lo: rgba(245, 158, 61, 0.34);
   --u-git-mod-hi: rgba(245, 158, 61, 0.8);
+  --u-git-add: #3dd68c;
+  --u-git-del: #ff8a80;
+  --u-git-mod: #f59e3d;
 
   --u-blue: #6f9cf2;
   --u-green: #4fc39b;

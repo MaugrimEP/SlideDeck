@@ -294,10 +294,11 @@ body.ed-panel-on .ed-panel {
 .ed-thumb:hover { box-shadow: 0 0 0 1px var(--u-border-strong), 0 2px 8px var(--u-shadow-soft); }
 .ed-frame.current .ed-thumb { box-shadow: 0 0 0 2px var(--u-accent); }
 .ed-frame.current .ed-number { color: var(--u-accent); font-weight: 700; }
-/* Uncommitted Git changes glow (Options → Appearance, on by default). */
-.ed-frame[data-git="added"] { --git-lo: var(--u-git-add-lo); --git-hi: var(--u-git-add-hi); }
-.ed-frame[data-git="deleted"] { --git-lo: var(--u-git-del-lo); --git-hi: var(--u-git-del-hi); }
-.ed-frame[data-git="updated"] { --git-lo: var(--u-git-mod-lo); --git-hi: var(--u-git-mod-hi); }
+/* Uncommitted Git changes: glow and slide number colour (Options → Appearance, on by default). */
+.ed-frame[data-git="added"] { --git-lo: var(--u-git-add-lo); --git-hi: var(--u-git-add-hi); --git-text: var(--u-git-add); }
+.ed-frame[data-git="deleted"] { --git-lo: var(--u-git-del-lo); --git-hi: var(--u-git-del-hi); --git-text: var(--u-git-del); }
+.ed-frame[data-git="updated"] { --git-lo: var(--u-git-mod-lo); --git-hi: var(--u-git-mod-hi); --git-text: var(--u-git-mod); }
+.ed-frame[data-git] .ed-number { color: var(--git-text); font-weight: 700; }
 .ed-frame[data-git] .ed-thumb {
   --git-base: 0 0 0 1px var(--git-lo);
   animation: ed-git-glow 2.4s ease-in-out infinite;
