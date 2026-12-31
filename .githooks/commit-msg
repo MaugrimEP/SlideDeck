@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Refuse a commit whose message holds a Claude session line or link (AGENTS.md rule).
+# Enable once per clone: git config core.hooksPath .githooks
+set -u
+
+# with commit.verbose the diff follows the scissors line, it is not part of the message
+if found=$(sed '/^# -* >8 -*$/,$d' "$1" | grep -niE '^[[:space:]]*Claude-Session:|claude\.ai/code/session_'); then
+    echo "commit refused, remove the Claude session from the message:" >&2
+    echo "$found" >&2
+    exit 1
+fi

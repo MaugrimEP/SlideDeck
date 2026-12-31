@@ -121,6 +121,9 @@ from the home page to the editor and the exports, and checks for instance that a
 HTML file still plays offline. `dev` is merged into `main` only once these tests pass, with
 `tests/release.sh` ([details](https://github.com/hugo-hamon/SlideDeck/blob/dev/tests/README.md)).
 
+Commit messages must not contain a Claude session link. Run
+`git config core.hooksPath .githooks` once per clone to reject them when committing.
+
 ## Roadmap
 
 - **MCQ / quiz slides**, a slide type for multiple-choice questions.

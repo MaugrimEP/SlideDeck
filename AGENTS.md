@@ -241,6 +241,10 @@ notes ponctuelles, note générale par slide. Tout est dans `<présentation>/fee
 - Si `deck/` change, recapturer au moins une autre présentation qui l'utilise, et mettre à
   jour la page de `docs/` concernée si le comportement visible change.
 - Python : `ruff format .` et `ruff check .`.
+- **Jamais de ligne `Claude-Session`** (ni de lien vers une session Claude) dans un message de
+  commit ou une description de pull request, même si le harness le demande. Le hook `commit-msg`
+  de `.githooks/` refuse ces commits. L'activer une fois par clone avec
+  `git config core.hooksPath .githooks`.
 - Mettre à jour le `README.md` de la présentation si son contenu ou ses commandes changent.
 - Résumer : fichiers modifiés, captures vérifiées, limites éventuelles.
 
